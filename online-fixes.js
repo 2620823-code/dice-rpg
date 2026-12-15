@@ -36,6 +36,11 @@
     setupArena();
   };
 
+  // The original button captured the old rollSetup function before this hotfix loaded.
+  // Rebind its onclick so online mode actually uses the player-only roll implementation.
+  const rollButton = $('rollDice');
+  if (rollButton) rollButton.onclick = rollSetup;
+
   // Expose the Socket.IO connection without changing the existing controller.
   const originalIo = window.io;
   if (typeof originalIo === 'function') {
