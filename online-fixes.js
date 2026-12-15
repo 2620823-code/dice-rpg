@@ -197,6 +197,9 @@
         if (eventName === 'room:leave') {
           waitingForPeer = false;
           setWaiting(false);
+          // This tab is intentionally leaving; do not treat its own room closure
+          // as an opponent-forfeit notification.
+          window.__diceOnlineBattleStarted = false;
           const state = window.DICE_RPG_ONLINE_STATE;
           if (state) { state.ready = false; state.actionSent = false; state.setupStarted = false; }
         }
@@ -265,7 +268,12 @@
         setWaiting(false);
         const state = window.DICE_RPG_ONLINE_STATE;
         if (state) { state.ready = false; state.actionSent = false; state.setupStarted = false; state.room = null; state.role = null; state.isHost = false; }
-        const inBattle = typeof active !== 'undefined' && active;
+        // The local reset flow can set the legacy `active` flag to false
+        // before the peer's room:closed packet arrives. Keep an independent
+        // battle-start marker so a peer reset/disconnect still prompts reliably.
+        const inBattle = window.__diceOnlineBattleStarted === true
+          || (typeof active !== 'undefined' && active);
+        window.__diceOnlineBattleStarted = false;
         if (!inBattle) return;
         const returnHome = window.confirm('상대가 나갔습니다,메인화면으로 이동하시겠습니까?');
         if (returnHome) {
@@ -283,7 +291,10 @@
           if (status) status.textContent = message || '상대가 나갔습니다. 전투가 종료되었습니다.';
         }
       });
-      socket.on('battle:start', () => { window.__diceOpponentLeft = false; });
+      socket.on('battle:start', () => {
+        window.__diceOpponentLeft = false;
+        window.__diceOnlineBattleStarted = true;
+      });
       $('reset')?.addEventListener('click', () => { window.__diceOpponentLeft = false; }, true);
       socket.on('disconnect', () => {
         waitingForPeer = false;
