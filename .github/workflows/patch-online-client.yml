@@ -59,7 +59,7 @@ jobs:
           fixes_tag = '<script src="./online-fixes.js"></script>'
           if fixes_tag in s:
               s = s.replace(fixes_tag, "", 1)
-              s = s.replace(r"\\n</body>", "</body>", 1)
+              s = s.replace(r"\n</body>", "</body>", 1)
               changed = True
 
           # Let the server show the waiting overlay only to the player who
