@@ -20,8 +20,10 @@ Updated: 2026-12-15
 ## Verification status
 - Source-level event-flow review completed.
 - Two-account live browser verification is still required for waiting overlay timing, guest animation playback, and both branches of the opponent-left confirmation.
-- Production deployment has not yet been updated from this repair branch.
+- Production deployment is READY and serving the merged repair on `https://dice-rpg.vercel.app`.
+- Deployment ID: `dpl_rc5KD9h3fyKUX5nDif2sRDBPHraU`.
+- Production commit: `eea72bab83c509b6bbba6cc2e1888b87c7636192`.
 
 ## Deployment
 - Production branch: main
-- Previous production commit: 9217956c9d5f72f7dac920a5bc8c711d24629a08
+- Previous production commit: `9217956c9d5f72f7dac920a5bc8c711d24629a08`
