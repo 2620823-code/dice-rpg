@@ -4,7 +4,6 @@
   const $ = id => document.getElementById(id);
   let socketRef = null;
   let waitingForPeer = false;
-  let localIsHost = false;
   const validStages = new Set(['castle', 'desert', 'forest', 'coast']);
 
   function applyStage(stage) {
@@ -23,21 +22,64 @@
     if (el) el.hidden = !show;
   }
 
-  function isOnlineHost(room) {
-    try {
-      const token = socketRef?.auth?.token;
-      const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-      return payload.sub === room?.hostId;
-    } catch (_) { return false; }
+  // The online controller owns room/host state. Do not infer the host from
+  // Socket.IO internals: its auth object can differ across client versions.
+  function setStagePermission() {
+    const state = window.DICE_RPG_ONLINE_STATE;
+    if (!state) return;
+    const locked = !!state.room && !state.isHost;
+    document.querySelectorAll('.stage-card').forEach(card => {
+      card.disabled = locked;
+      card.setAttribute('aria-disabled', String(locked));
+      card.tabIndex = locked ? -1 : 0;
+      // Native button disabled state is authoritative; never leave a stale
+      // pointer-events:none value behind after the host state changes.
+      card.style.pointerEvents = '';
+      card.style.opacity = locked ? '0.55' : '';
+      card.title = locked ? '전장 선택은 방장만 할 수 있습니다.' : '방장이 전장을 선택합니다.';
+    });
   }
 
-  function setStagePermission(isHost) {
-    document.querySelectorAll('.stage-card').forEach(card => {
-      card.setAttribute('aria-disabled', String(!isHost));
-      card.tabIndex = isHost ? 0 : -1;
-      card.style.pointerEvents = isHost ? '' : 'none';
-      card.style.opacity = isHost ? '' : '0.55';
-      card.title = isHost ? '방장이 전장을 선택합니다.' : '전장 선택은 방장만 할 수 있습니다.';
+  // The battle sprite sheets contain eight 384px poses (3072px wide),
+  // while the original renderer clamps to four. That truncates every
+  // skill sequence at frame 3, making most of the authored motion invisible.
+  if (typeof drawBattleFrame === 'function' && typeof battleAnimImageCache !== 'undefined') {
+    drawBattleFrame = function drawBattleFrameWithEightPoses(battler, frame) {
+      if (!battler) return false;
+      const canvas = battler.querySelector('.fullbody-canvas');
+      const key = battler.dataset.spriteClass;
+      const img = key && battleAnimImageCache[key];
+      if (!canvas || !img || !img.complete || !img.naturalWidth) return false;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return false;
+      const frameWidth = canvas.width || 384;
+      const frameHeight = canvas.height || 204;
+      const frameCount = Math.max(1, Math.floor(img.naturalWidth / frameWidth));
+      const maxFrame = frameCount - 1;
+      const value = Math.max(0, Math.min(maxFrame, Number(frame) || 0));
+      const f0 = Math.floor(value);
+      const f1 = Math.min(maxFrame, f0 + 1);
+      const blend = value - f0;
+      ctx.clearRect(0, 0, frameWidth, frameHeight);
+      ctx.imageSmoothingEnabled = false;
+      ctx.save();
+      if (battler.classList.contains('enemy')) {
+        ctx.translate(frameWidth, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.globalAlpha = 1 - blend;
+      ctx.drawImage(img, f0 * frameWidth, 0, frameWidth, frameHeight, 0, 0, frameWidth, frameHeight);
+      if (blend > 0.001) {
+        ctx.globalAlpha = blend;
+        ctx.drawImage(img, f1 * frameWidth, 0, frameWidth, frameHeight, 0, 0, frameWidth, frameHeight);
+      }
+      ctx.restore();
+      battler.classList.add('canvas-ready');
+      battler.dataset.frame = value.toFixed(3);
+      return true;
+    };
+    document.querySelectorAll('.battler[data-sprite-class]').forEach(battler => {
+      drawBattleFrame(battler, 0);
     });
   }
 
@@ -109,12 +151,6 @@
         return originalEmit(eventName, ...eventArgs);
       };
 
-      socket.on('room:update', room => {
-        if (room) {
-          localIsHost = isOnlineHost(room);
-          if (room.status === 'setup') setStagePermission(localIsHost);
-        }
-      });
       socket.on('stage:update', data => {
         if (data?.stage) applyStage(data.stage);
       });
@@ -122,7 +158,7 @@
         waitingForPeer = false;
         setWaiting(false);
         if (data?.stage) applyStage(data.stage);
-        setStagePermission(localIsHost);
+        setStagePermission();
       });
       socket.on('battle:waiting', () => {
         if (waitingForPeer) setWaiting(true);
