@@ -157,7 +157,19 @@
       socket.on('setup:start', data => {
         waitingForPeer = false;
         setWaiting(false);
-        if (data?.stage) applyStage(data.stage);
+        const onlineState = window.DICE_RPG_ONLINE_STATE;
+        // A host may choose a stage before pressing "start setup". Re-send
+        // that choice now that the server has moved the room into setup.
+        if (onlineState?.isHost && socketRef?.connected) {
+          socketRef.emit('stage:select', { stage: selectedStage }, result => {
+            if (!result?.ok) {
+              const status = $('status');
+              if (status) status.textContent = result?.error || '전장 선택을 동기화하지 못했습니다.';
+            }
+          });
+        } else if (data?.stage) {
+          applyStage(data.stage);
+        }
         setStagePermission();
       });
       socket.on('battle:waiting', () => {
