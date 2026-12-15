@@ -4,6 +4,7 @@
   const $ = id => document.getElementById(id);
   let socketRef = null;
   let waitingForPeer = false;
+  let localIsHost = false;
   const validStages = new Set(['castle', 'desert', 'forest', 'coast']);
 
   function applyStage(stage) {
@@ -109,7 +110,10 @@
       };
 
       socket.on('room:update', room => {
-        if (room && room.status === 'setup') setStagePermission(isOnlineHost(room));
+        if (room) {
+          localIsHost = isOnlineHost(room);
+          if (room.status === 'setup') setStagePermission(localIsHost);
+        }
       });
       socket.on('stage:update', data => {
         if (data?.stage) applyStage(data.stage);
@@ -118,6 +122,7 @@
         waitingForPeer = false;
         setWaiting(false);
         if (data?.stage) applyStage(data.stage);
+        setStagePermission(localIsHost);
       });
       socket.on('battle:waiting', () => {
         if (waitingForPeer) setWaiting(true);
@@ -145,8 +150,6 @@
         setWaiting(false);
         const status = $('status');
         if (status) status.textContent = message || '어리석은 자가 전투를 이탈했습니다';
-        const overlay = $('onlineOverlay');
-        if (overlay) overlay.hidden = false;
       });
       socket.on('room:closed', () => {
         waitingForPeer = false;
