@@ -4,8 +4,6 @@
   const $ = id => document.getElementById(id);
   let socketRef = null;
   let waitingForPeer = false;
-  let roomClosedListenerCount = 0;
-  let battleStateListenerCount = 0;
   let captureRoundVisuals = false;
   let insideAttackAnimation = false;
   let roundAttackVisuals = [];
@@ -155,6 +153,8 @@
   if (typeof originalIo === 'function') {
     window.io = function (...args) {
       const socket = originalIo(...args);
+      let roomClosedListenerCount = 0;
+      let battleStateListenerCount = 0;
       socketRef = socket;
       window.__diceOnlineSocket = socket;
 
