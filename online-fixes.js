@@ -197,6 +197,8 @@
         if (eventName === 'room:leave') {
           waitingForPeer = false;
           setWaiting(false);
+          const state = window.DICE_RPG_ONLINE_STATE;
+          if (state) { state.ready = false; state.actionSent = false; state.setupStarted = false; }
         }
         if (eventName === 'battle:state' && eventArgs[0]?.snapshot) {
           eventArgs[0].snapshot.visuals = {
@@ -214,6 +216,7 @@
       });
       socket.on('setup:start', data => {
         waitingForPeer = false;
+        if (window.DICE_RPG_ONLINE_STATE) { window.DICE_RPG_ONLINE_STATE.ready = false; window.DICE_RPG_ONLINE_STATE.actionSent = false; }
         setWaiting(false);
         const onlineState = window.DICE_RPG_ONLINE_STATE;
         // A host may choose a stage before pressing "start setup". Re-send
@@ -260,6 +263,8 @@
       socket.on('room:closed', message => {
         waitingForPeer = false;
         setWaiting(false);
+        const state = window.DICE_RPG_ONLINE_STATE;
+        if (state) { state.ready = false; state.actionSent = false; state.setupStarted = false; state.room = null; state.role = null; state.isHost = false; }
         const inBattle = typeof active !== 'undefined' && active;
         if (!inBattle) return;
         const returnHome = window.confirm('상대가 나갔습니다,메인화면으로 이동하시겠습니까?');
