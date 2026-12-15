@@ -1,0 +1,4 @@
+# Keep legacy snapshots in GitHub, but exclude unused copies from production deployment.
+DICE_RPG_Ver1.4_expanded_ui.html
+index_old.html
+index_older.html
