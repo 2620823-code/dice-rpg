@@ -53,6 +53,33 @@ jobs:
               raise SystemExit("Could not patch the online API base URL")
           if "const s=io(SERVER_URL||window.location.origin" not in s:
               raise SystemExit("Could not patch the Socket.IO server URL")
+
+          # Load the online-only controller. It enforces host/guest stage
+          # permissions, stage synchronization, and online-only character rolls.
+          fixes_tag = '<script src="./online-fixes.js"></script>'
+          if fixes_tag not in s:
+              if "</body>" not in s:
+                  raise SystemExit("Could not find </body> in index.html")
+              s = s.replace("</body>", fixes_tag + "\\n</body>", 1)
+              changed = True
+
+          # Let the server show the waiting overlay only to the player who
+          # actually submitted first; don't show it preemptively to both.
+          wait_patches = [
+              ("online.ready=true;$('enterBattle').disabled=true;wait(true);online.socket.emit('setup:ready'",
+               "online.ready=true;$('enterBattle').disabled=true;online.socket.emit('setup:ready'"),
+              ("online.actionSent=true;closeSkillDrawer(true);wait(true);online.socket.emit('battle:action'",
+               "online.actionSent=true;closeSkillDrawer(true);online.socket.emit('battle:action'")
+          ]
+          for old, new in wait_patches:
+              if old in s:
+                  s = s.replace(old, new, 1)
+                  changed = True
+
+          if fixes_tag not in s:
+              raise SystemExit("Could not load online-fixes.js")
+          if "wait(true);online.socket.emit('setup:ready'" in s or "wait(true);online.socket.emit('battle:action'" in s:
+              raise SystemExit("Could not remove the premature online waiting overlay")
           if changed:
               p.write_text(s, encoding="utf-8")
           PY
