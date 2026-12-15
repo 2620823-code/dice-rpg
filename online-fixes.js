@@ -22,6 +22,24 @@
     if (el) el.hidden = !show;
   }
 
+  function isOnlineHost(room) {
+    try {
+      const token = socketRef?.auth?.token;
+      const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      return payload.sub === room?.hostId;
+    } catch (_) { return false; }
+  }
+
+  function setStagePermission(isHost) {
+    document.querySelectorAll('.stage-card').forEach(card => {
+      card.setAttribute('aria-disabled', String(!isHost));
+      card.tabIndex = isHost ? 0 : -1;
+      card.style.pointerEvents = isHost ? '' : 'none';
+      card.style.opacity = isHost ? '' : '0.55';
+      card.title = isHost ? '방장이 전장을 선택합니다.' : '전장 선택은 방장만 할 수 있습니다.';
+    });
+  }
+
   // Online character setup rolls only the local human character.
   if (typeof rollSetup === 'function') {
     const originalRollSetup = rollSetup;
@@ -90,6 +108,9 @@
         return originalEmit(eventName, ...eventArgs);
       };
 
+      socket.on('room:update', room => {
+        if (room && room.status === 'setup') setStagePermission(isOnlineHost(room));
+      });
       socket.on('stage:update', data => {
         if (data?.stage) applyStage(data.stage);
       });
@@ -118,6 +139,14 @@
         waitingForPeer = false;
         setWaiting(false);
         if (data?.snapshot?.stage) applyStage(data.snapshot.stage);
+      });
+      socket.on('battle:forfeit', message => {
+        waitingForPeer = false;
+        setWaiting(false);
+        const status = $('status');
+        if (status) status.textContent = message || '어리석은 자가 전투를 이탈했습니다';
+        const overlay = $('onlineOverlay');
+        if (overlay) overlay.hidden = false;
       });
       socket.on('room:closed', () => {
         waitingForPeer = false;
