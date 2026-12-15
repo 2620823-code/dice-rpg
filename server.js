@@ -282,7 +282,7 @@ io.on('connection', socket => {
     }
     room.actions.set(socket.user.sub, { key, name, cost });
     ack(callback, { ok: true });
-    if (room.actions.size === 1) socket.to(room.code).emit('battle:waiting');
+    if (room.actions.size === 1) socket.emit('battle:waiting');
     if (room.actions.size === 2) {
       const host = room.players.find(player => player.userId === room.hostId);
       const hostSocket = host && io.sockets.sockets.get(host.socketId);
