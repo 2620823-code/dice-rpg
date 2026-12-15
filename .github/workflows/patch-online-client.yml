@@ -1,0 +1,67 @@
+name: Connect online client to multiplayer server
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'online-config.js'
+      - 'server.js'
+      - 'package.json'
+      - 'render.yaml'
+      - '.github/workflows/patch-online-client.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  patch-client:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Add Socket.IO client and server URL support
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("index.html")
+          s = p.read_text(encoding="utf-8")
+          changed = False
+
+          tags = '<script src="./online-config.js"></script>\n<script src="https://cdn.socket.io/4.8.1/socket.io.min.js" crossorigin="anonymous"></script>\n'
+          if "socket.io/4.8.1/socket.io.min.js" not in s:
+              if "</head>" not in s:
+                  raise SystemExit("Could not find </head> in index.html")
+              s = s.replace("</head>", tags + "</head>", 1)
+              changed = True
+
+          old_api = "const api=async(path,body)=>{const r=await fetch(path,{"
+          new_api = "const SERVER_URL=String(window.DICE_RPG_SERVER_URL||'').replace(/\\/+$/,'');\n const api=async(path,body)=>{const r=await fetch(SERVER_URL+path,{"
+          if old_api in s:
+              s = s.replace(old_api, new_api, 1)
+              changed = True
+
+          old_io = "const s=io({auth:{token:online.token},reconnection:true,reconnectionAttempts:8,timeout:8000});"
+          new_io = "const s=io(SERVER_URL||window.location.origin,{auth:{token:online.token},reconnection:true,reconnectionAttempts:8,timeout:8000});"
+          if old_io in s:
+              s = s.replace(old_io, new_io, 1)
+              changed = True
+
+          if "const SERVER_URL=" not in s:
+              raise SystemExit("Could not patch the online API base URL")
+          if "const s=io(SERVER_URL||window.location.origin" not in s:
+              raise SystemExit("Could not patch the Socket.IO server URL")
+          if changed:
+              p.write_text(s, encoding="utf-8")
+          PY
+      - name: Commit client wiring
+        run: |
+          if ! git diff --quiet -- index.html; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add index.html
+            git commit -m "Wire online multiplayer client to Socket.IO"
+            git push
+          fi
