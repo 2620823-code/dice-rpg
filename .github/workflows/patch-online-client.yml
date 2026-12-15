@@ -54,13 +54,12 @@ jobs:
           if "const s=io(SERVER_URL||window.location.origin" not in s:
               raise SystemExit("Could not patch the Socket.IO server URL")
 
-          # Load the online-only controller. It enforces host/guest stage
-          # permissions, stage synchronization, and online-only character rolls.
+          # online-config.js already loads online-fixes.js after DOMContentLoaded.
+          # Remove any stale duplicate tag left by an earlier patch.
           fixes_tag = '<script src="./online-fixes.js"></script>'
-          if fixes_tag not in s:
-              if "</body>" not in s:
-                  raise SystemExit("Could not find </body> in index.html")
-              s = s.replace("</body>", fixes_tag + "\\n</body>", 1)
+          if fixes_tag in s:
+              s = s.replace(fixes_tag, "", 1)
+              s = s.replace(r"\\n</body>", "</body>", 1)
               changed = True
 
           # Let the server show the waiting overlay only to the player who
@@ -76,8 +75,9 @@ jobs:
                   s = s.replace(old, new, 1)
                   changed = True
 
-          if fixes_tag not in s:
-              raise SystemExit("Could not load online-fixes.js")
+          # online-config.js is the single loader for online-fixes.js.
+          if "online-fixes.js" not in Path("online-config.js").read_text(encoding="utf-8"):
+              raise SystemExit("online-config.js must load online-fixes.js")
           if "wait(true);online.socket.emit('setup:ready'" in s or "wait(true);online.socket.emit('battle:action'" in s:
               raise SystemExit("Could not remove the premature online waiting overlay")
           if changed:
