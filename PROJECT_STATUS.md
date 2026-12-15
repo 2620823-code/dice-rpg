@@ -27,3 +27,11 @@ Updated: 2026-12-15
 ## Deployment
 - Production branch: main
 - Previous production commit: `9217956c9d5f72f7dac920a5bc8c711d24629a08`
+
+
+## Final multiplayer follow-up — 2026-12-15
+- Fixed stale online readiness state: clear `ready` and `actionSent` when a new setup starts, when leaving a room, and when a room closes. This prevents the next "전투 들어가기 · 준비 완료" click from being silently ignored after a prior ready/leave cycle.
+- Made opponent departure confirmation independent of Socket.IO listener registration order. During an active battle, `room:closed` now always asks: "상대가 나갔습니다,메인화면으로 이동하시겠습니까?" and handles both return-home and stay-in-place choices.
+- Existing battle calculations, arena selection, and animation behavior are unchanged.
+- Commit: `f3651d12d1f55ee05970b1b95dafc3ea176e8c5e`.
+- Production deployment was triggered; two-account live gameplay verification remains required after it becomes READY.
