@@ -1,0 +1,311 @@
+'use strict';
+
+const path = require('node:path');
+const fs = require('node:fs');
+const express = require('express');
+const http = require('node:http');
+const cors = require('cors');
+const helmet = require('helmet');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const rateLimit = require('express-rate-limit');
+const Database = require('better-sqlite3');
+const { Server } = require('socket.io');
+
+const PORT = Number(process.env.PORT || 3000);
+const NODE_ENV = process.env.NODE_ENV || 'development';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET && NODE_ENV === 'production') {
+  throw new Error('JWT_SECRET 환경 변수를 설정해야 합니다.');
+}
+const SECRET = JWT_SECRET || 'local-development-secret-change-before-deploy';
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || '*').split(',').map(v => v.trim()).filter(Boolean);
+const dataDir = process.env.DATA_DIR || path.join(__dirname, 'data');
+fs.mkdirSync(dataDir, { recursive: true });
+
+const db = new Database(path.join(dataDir, 'dice-rpg.sqlite'));
+db.pragma('journal_mode = WAL');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    password_hash TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+`);
+const findUser = db.prepare('SELECT id, password_hash, display_name FROM users WHERE id = ?');
+const createUser = db.prepare('INSERT INTO users (id, password_hash, display_name) VALUES (?, ?, ?)');
+
+const app = express();
+app.disable('x-powered-by');
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: false }));
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error('허용되지 않은 접속 주소입니다.'));
+  }
+}));
+app.use(express.json({ limit: '32kb' }));
+app.use('/api/', rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: true, legacyHeaders: false }));
+
+function signToken(user) {
+  return jwt.sign({ sub: user.id, name: user.display_name }, SECRET, { expiresIn: '7d' });
+}
+function auth(req, res, next) {
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  try {
+    if (!token) throw new Error('로그인이 필요합니다.');
+    req.auth = jwt.verify(token, SECRET);
+    next();
+  } catch {
+    res.status(401).json({ error: '로그인 정보가 유효하지 않습니다. 다시 로그인해 주세요.' });
+  }
+}
+function publicUser(user) {
+  return { id: user.id, name: user.display_name };
+}
+app.get('/health', (_req, res) => res.json({ ok: true, service: 'dice-rpg-online' }));
+app.post('/api/signup', async (req, res) => {
+  try {
+    const id = String(req.body?.id || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const name = String(req.body?.name || '').trim();
+    if (!/^[a-z0-9_]{3,24}$/.test(id)) return res.status(400).json({ error: '아이디는 영문 소문자, 숫자, 밑줄로 3~24자여야 합니다.' });
+    if (password.length < 6 || password.length > 128) return res.status(400).json({ error: '비밀번호는 6~128자로 입력해 주세요.' });
+    if (!name || name.length > 24) return res.status(400).json({ error: '이름은 1~24자로 입력해 주세요.' });
+    if (findUser.get(id)) return res.status(409).json({ error: '이미 사용 중인 아이디입니다.' });
+    const passwordHash = await bcrypt.hash(password, 12);
+    createUser.run(id, passwordHash, name);
+    const user = { id, display_name: name };
+    return res.status(201).json({ token: signToken(user), user: publicUser(user) });
+  } catch (error) {
+    console.error('signup error:', error);
+    return res.status(500).json({ error: '회원가입 중 오류가 발생했습니다.' });
+  }
+});
+app.post('/api/login', async (req, res) => {
+  try {
+    const id = String(req.body?.id || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const user = findUser.get(id);
+    if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+      return res.status(401).json({ error: '아이디 또는 비밀번호가 올바르지 않습니다.' });
+    }
+    return res.json({ token: signToken(user), user: publicUser(user) });
+  } catch (error) {
+    console.error('login error:', error);
+    return res.status(500).json({ error: '로그인 중 오류가 발생했습니다.' });
+  }
+});
+app.post('/api/me', auth, (req, res) => {
+  const user = findUser.get(req.auth.sub);
+  if (!user) return res.status(401).json({ error: '계정을 찾을 수 없습니다.' });
+  res.json({ user: publicUser(user) });
+});
+app.use((err, _req, res, _next) => {
+  console.error(err);
+  res.status(500).json({ error: '서버 내부 오류가 발생했습니다.' });
+});
+
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: { origin: allowedOrigins.includes('*') ? true : allowedOrigins, methods: ['GET', 'POST'] },
+  maxHttpBufferSize: 1e6,
+  pingInterval: 25_000,
+  pingTimeout: 20_000
+});
+io.use((socket, next) => {
+  try {
+    const token = socket.handshake.auth?.token;
+    if (!token) return next(new Error('로그인이 필요합니다.'));
+    socket.user = jwt.verify(token, SECRET);
+    const user = findUser.get(socket.user.sub);
+    if (!user) return next(new Error('계정을 찾을 수 없습니다.'));
+    socket.user.displayName = user.display_name;
+    next();
+  } catch {
+    next(new Error('로그인 정보가 만료되었습니다. 다시 로그인해 주세요.'));
+  }
+});
+
+const rooms = new Map();
+const socketRoom = new Map();
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function makeCode() {
+  let code;
+  do {
+    code = Array.from({ length: 7 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+  } while (rooms.has(code));
+  return code;
+}
+function roomView(room) {
+  return {
+    code: room.code,
+    status: room.status,
+    players: room.players.map(player => ({ id: player.userId, name: player.name }))
+  };
+}
+function publishRoom(room) {
+  io.to(room.code).emit('room:update', roomView(room));
+}
+function leaveRoom(socket, reason = '방 연결이 종료되었습니다.') {
+  const code = socketRoom.get(socket.id);
+  if (!code) return;
+  const room = rooms.get(code);
+  socketRoom.delete(socket.id);
+  socket.leave(code);
+  if (!room) return;
+  room.players = room.players.filter(player => player.socketId !== socket.id);
+  if (room.players.length === 0) {
+    rooms.delete(code);
+    return;
+  }
+  rooms.delete(code);
+  for (const player of room.players) {
+    const peer = io.sockets.sockets.get(player.socketId);
+    if (peer) {
+      socketRoom.delete(peer.id);
+      peer.leave(code);
+      peer.emit('room:closed', reason);
+    }
+  }
+}
+function ack(callback, value) {
+  if (typeof callback === 'function') callback(value);
+}
+function validCharacter(value) {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    && Number.isFinite(Number(value.hp)) && Number.isFinite(Number(value.maxHp))
+    && Number.isFinite(Number(value.str)) && Number.isFinite(Number(value.int))
+    && typeof value.cls === 'string';
+}
+
+io.on('connection', socket => {
+  socket.on('room:create', (_data, callback) => {
+    if (socketRoom.has(socket.id)) leaveRoom(socket, '새 방에 입장했습니다.');
+    const code = makeCode();
+    const room = {
+      code, hostId: socket.user.sub, status: 'lobby',
+      players: [{ userId: socket.user.sub, name: socket.user.displayName, socketId: socket.id }],
+      ready: new Map(), actions: new Map(), stage: null
+    };
+    rooms.set(code, room);
+    socketRoom.set(socket.id, code);
+    socket.join(code);
+    publishRoom(room);
+    ack(callback, { ok: true, room: roomView(room) });
+  });
+
+  socket.on('room:join', (data, callback) => {
+    const code = String(data?.code || '').trim().toUpperCase();
+    const room = rooms.get(code);
+    if (!/^[A-Z0-9]{7}$/.test(code) || !room) return ack(callback, { ok: false, error: '방을 찾을 수 없습니다. 비밀번호를 확인해 주세요.' });
+    if (room.status !== 'lobby') return ack(callback, { ok: false, error: '이미 게임이 시작된 방입니다.' });
+    if (room.players.some(player => player.userId === socket.user.sub)) return ack(callback, { ok: false, error: '이미 해당 방에 참가 중입니다.' });
+    if (room.players.length >= 2) return ack(callback, { ok: false, error: '방 인원이 가득 찼습니다.' });
+    if (socketRoom.has(socket.id)) leaveRoom(socket, '다른 방에 참가했습니다.');
+    room.players.push({ userId: socket.user.sub, name: socket.user.displayName, socketId: socket.id });
+    socketRoom.set(socket.id, code);
+    socket.join(code);
+    publishRoom(room);
+    ack(callback, { ok: true, room: roomView(room) });
+  });
+
+  socket.on('room:sync', () => {
+    const room = rooms.get(socketRoom.get(socket.id));
+    if (room) socket.emit('room:update', roomView(room));
+  });
+
+  socket.on('room:leave', () => leaveRoom(socket, '상대 플레이어가 방을 나갔습니다.'));
+
+  socket.on('setup:start', (_data, callback) => {
+    const room = rooms.get(socketRoom.get(socket.id));
+    if (!room || room.hostId !== socket.user.sub) return ack(callback, { ok: false, error: '방장만 준비를 시작할 수 있습니다.' });
+    if (room.players.length !== 2) return ack(callback, { ok: false, error: '두 플레이어가 모두 참가해야 합니다.' });
+    if (room.status !== 'lobby') return ack(callback, { ok: false, error: '이미 준비가 진행 중입니다.' });
+    room.status = 'setup';
+    room.ready.clear();
+    room.actions.clear();
+    publishRoom(room);
+    io.to(room.code).emit('setup:start');
+    ack(callback, { ok: true });
+  });
+
+  socket.on('setup:ready', (data, callback) => {
+    const room = rooms.get(socketRoom.get(socket.id));
+    if (!room || room.status !== 'setup') return ack(callback, { ok: false, error: '캐릭터 준비 단계가 아닙니다.' });
+    if (!room.players.some(player => player.socketId === socket.id)) return ack(callback, { ok: false, error: '방 참가자만 준비할 수 있습니다.' });
+    if (!validCharacter(data?.character)) return ack(callback, { ok: false, error: '캐릭터 정보가 올바르지 않습니다.' });
+    room.ready.set(socket.user.sub, { character: data.character, stage: data.stage || null });
+    ack(callback, { ok: true });
+    if (room.ready.size === 1) socket.to(room.code).emit('battle:waiting');
+    if (room.ready.size === 2) {
+      const host = room.players.find(player => player.userId === room.hostId);
+      const guest = room.players.find(player => player.userId !== room.hostId);
+      const hostReady = room.ready.get(host.userId);
+      const guestReady = room.ready.get(guest.userId);
+      room.status = 'battle';
+      room.stage = hostReady.stage || guestReady.stage || null;
+      const players = [hostReady.character, guestReady.character];
+      const hostSocket = io.sockets.sockets.get(host.socketId);
+      const guestSocket = io.sockets.sockets.get(guest.socketId);
+      hostSocket?.emit('battle:start', { players, stage: room.stage, role: 'host' });
+      guestSocket?.emit('battle:start', { players, stage: room.stage, role: 'guest' });
+    }
+  });
+
+  socket.on('battle:action', (data, callback) => {
+    const room = rooms.get(socketRoom.get(socket.id));
+    if (!room || room.status !== 'battle') return ack(callback, { ok: false, error: '진행 중인 전투가 없습니다.' });
+    if (room.actions.has(socket.user.sub)) return ack(callback, { ok: false, error: '이번 턴의 행동은 이미 제출했습니다.' });
+    const key = String(data?.key || '');
+    const name = String(data?.name || '').slice(0, 80);
+    const cost = Number(data?.cost);
+    if (!/^[a-zA-Z0-9_-]{1,40}$/.test(key) || !name || !Number.isFinite(cost) || cost < 0 || cost > 100) {
+      return ack(callback, { ok: false, error: '행동 정보가 올바르지 않습니다.' });
+    }
+    room.actions.set(socket.user.sub, { key, name, cost });
+    ack(callback, { ok: true });
+    if (room.actions.size === 1) socket.to(room.code).emit('battle:waiting');
+    if (room.actions.size === 2) {
+      const host = room.players.find(player => player.userId === room.hostId);
+      const hostSocket = host && io.sockets.sockets.get(host.socketId);
+      const actions = {
+        player: room.actions.get(room.hostId),
+        enemy: room.actions.get(room.players.find(player => player.userId !== room.hostId).userId)
+      };
+      hostSocket?.emit('battle:round', { actions });
+      room.actions.clear();
+    }
+  });
+
+  socket.on('battle:state', data => {
+    const room = rooms.get(socketRoom.get(socket.id));
+    if (!room || room.status !== 'battle' || room.hostId !== socket.user.sub) return;
+    if (!data?.snapshot || typeof data.snapshot !== 'object') return;
+    const snapshot = data.snapshot;
+    if (!validCharacter(snapshot.P) || !validCharacter(snapshot.E)) return;
+    const guest = room.players.find(player => player.userId !== room.hostId);
+    const guestSocket = guest && io.sockets.sockets.get(guest.socketId);
+    guestSocket?.emit('battle:state', { snapshot });
+    if (snapshot.active === false) {
+      room.status = 'finished';
+      setTimeout(() => {
+        const current = rooms.get(room.code);
+        if (current === room) {
+          for (const player of room.players) {
+            const peer = io.sockets.sockets.get(player.socketId);
+            if (peer) { socketRoom.delete(peer.id); peer.leave(room.code); peer.emit('room:closed', '전투가 종료되었습니다.'); }
+          }
+          rooms.delete(room.code);
+        }
+      }, 3000);
+    }
+  });
+
+  socket.on('disconnect', () => leaveRoom(socket, '상대 플레이어의 연결이 끊겼습니다.'));
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`DICE RPG online server listening on :${PORT}`);
+});
