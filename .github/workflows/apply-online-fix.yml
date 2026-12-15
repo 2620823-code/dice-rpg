@@ -1,0 +1,95 @@
+name: Apply one-time DICE RPG online fix
+on:
+  push:
+    paths:
+      - ".github/workflows/apply-online-fix.yml"
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Patch game client
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("index.html")
+          source = path.read_text(encoding="utf-8")
+          patches = [
+              (
+                  "card.addEventListener('click',()=>{selectedStage=key;cards.forEach(item=>{",
+                  "card.addEventListener('click',()=>{const onlineState=window.DICE_RPG_ONLINE_STATE;if(onlineState?.room&&!onlineState.isHost)return;selectedStage=key;cards.forEach(item=>{",
+                  "guest stage click guard",
+              ),
+              (
+                  " const wait=(v)=>{$on('onlineWait').hidden=!v;};",
+                  " const wait=(v)=>{$on('onlineWait').hidden=!v;};\n const syncStagePickerPermission=()=>{window.DICE_RPG_ONLINE_STATE=online;const locked=!!online.room&&!online.isHost;document.querySelectorAll('.stage-card').forEach(card=>{card.disabled=locked;card.setAttribute('aria-disabled',String(locked));card.style.opacity=locked?'.48':'';card.style.cursor=locked?'not-allowed':'';});const subtitle=document.querySelector('.stage-picker-subtitle');if(subtitle)subtitle.textContent=locked?'방장이 전장을 선택합니다':'원하는 무대를 선택하세요';};\n const notifyBattleAbandonment=()=>{const msg='어리석은 자가 전투를 이탈했습니다';status('status',msg);if(typeof log==='function')log('[알림] '+msg);wait(false);};",
+                  "stage permission and notice helpers",
+              ),
+              (
+                  "  s.on('room:update',room=>{online.room=room;$on('onlineRoomCode').textContent=room.code;",
+                  "  s.on('room:update',room=>{const previousCount=online.room?.players?.length||0;const abandoned=previousCount===2&&room.players.length<2&&active;online.room=room;if(abandoned)notifyBattleAbandonment();syncStagePickerPermission();$on('onlineRoomCode').textContent=room.code;",
+                  "room update detects player departure",
+              ),
+              (
+                  "  s.on('battle:start',data=>{wait(false);online.ready=true;online.role=data.role;online.isHost=data.role==='host';selectedStage=data.stage||selectedStage;",
+                  "  s.on('battle:start',data=>{wait(false);online.ready=true;online.role=data.role;online.isHost=data.role==='host';selectedStage=data.stage||selectedStage;syncStagePickerPermission();applySelectedStage();",
+                  "battle start applies authoritative stage",
+              ),
+              (
+                  "  s.on('room:closed',msg=>{wait(false);online.room=null;online.role=null;showLobby();status('onlineLobbyStatus',msg||'방 연결이 종료되었습니다.')});",
+                  "  s.on('room:closed',msg=>{if(active)notifyBattleAbandonment();wait(false);online.room=null;online.role=null;online.isHost=false;syncStagePickerPermission();showLobby();status('onlineLobbyStatus',msg||'방 연결이 종료되었습니다.')});",
+                  "room closed abandonment notice",
+              ),
+              (
+                  "online.room=res.room;online.role='host';online.isHost=true;showRoom();$on('onlineRoomCode').textContent=res.room.code;online.socket.emit('room:sync');",
+                  "online.room=res.room;online.role='host';online.isHost=true;syncStagePickerPermission();showRoom();$on('onlineRoomCode').textContent=res.room.code;online.socket.emit('room:sync');",
+                  "host permission after room creation",
+              ),
+              (
+                  "online.room=res.room;online.role='guest';online.isHost=false;showRoom();$on('onlineRoomCode').textContent=res.room.code;",
+                  "online.room=res.room;online.role='guest';online.isHost=false;syncStagePickerPermission();showRoom();$on('onlineRoomCode').textContent=res.room.code;",
+                  "guest permission after room join",
+              ),
+              (
+                  "$on('onlineLeaveRoom').onclick=()=>{online.socket?.emit('room:leave');online.room=null;online.role=null;online.setupStarted=false;showLobby()};",
+                  "$on('onlineLeaveRoom').onclick=()=>{online.socket?.emit('room:leave');online.room=null;online.role=null;online.isHost=false;online.setupStarted=false;syncStagePickerPermission();showLobby()};",
+                  "manual room leave resets stage permissions",
+              ),
+              (
+                  " function startOnlineSetup(){online.setupStarted=true;showLobby();",
+                  " function startOnlineSetup(){online.setupStarted=true;syncStagePickerPermission();showLobby();",
+                  "setup stage permission",
+              ),
+              (
+                  " $('enterBattle').addEventListener('click',e=>{if(!online.setupStarted||gameMode!=='ai')return;",
+                  " $('reset').addEventListener('click',()=>{if(!online.room||!active)return;if(online.socket?.connected)online.socket.emit('room:leave');online.room=null;online.role=null;online.isHost=false;online.setupStarted=false;online.ready=false;online.actionSent=false;syncStagePickerPermission();},true);\n $('enterBattle').addEventListener('click',e=>{if(!online.setupStarted||gameMode!=='ai')return;",
+                  "reset exits online room before local reset",
+              ),
+              (
+                  "online.socket.emit('setup:ready',{character:JSON.parse(JSON.stringify(P)),stage:selectedStage},res=>{",
+                  "online.socket.emit('setup:ready',{character:JSON.parse(JSON.stringify(P)),...(online.isHost?{stage:selectedStage}:{})},res=>{",
+                  "only host submits selected stage",
+              ),
+          ]
+          for old, new, label in patches:
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"Patch aborted: {label}; expected 1 match, found {count}")
+              source = source.replace(old, new, 1)
+
+          path.write_text(source, encoding="utf-8")
+          Path(".github/workflows/apply-online-fix.yml").unlink()
+          PY
+      - name: Commit patched client
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html .github/workflows/apply-online-fix.yml
+          git commit -m "Fix online host battlefield and departure notice"
+          git push origin main
