@@ -142,6 +142,7 @@ function roomView(room) {
   return {
     code: room.code,
     status: room.status,
+    hostId: room.hostId,
     stage: room.stage || 'castle',
     players: room.players.map(player => ({ id: player.userId, name: player.name }))
   };
@@ -156,6 +157,7 @@ function leaveRoom(socket, reason = '방 연결이 종료되었습니다.') {
   socketRoom.delete(socket.id);
   socket.leave(code);
   if (!room) return;
+  const wasInBattle = room.status === 'battle';
   room.players = room.players.filter(player => player.socketId !== socket.id);
   if (room.players.length === 0) {
     rooms.delete(code);
@@ -167,7 +169,8 @@ function leaveRoom(socket, reason = '방 연결이 종료되었습니다.') {
     if (peer) {
       socketRoom.delete(peer.id);
       peer.leave(code);
-      peer.emit('room:closed', reason);
+      if (wasInBattle) peer.emit('battle:forfeit', '어리석은 자가 전투를 이탈했습니다');
+      peer.emit('room:closed', wasInBattle ? '상대 플레이어가 전투를 이탈했습니다.' : reason);
     }
   }
 }
@@ -264,6 +267,7 @@ io.on('connection', socket => {
     const allowedStages = new Set(['castle', 'desert', 'forest', 'coast']);
     if (!room || room.status !== 'setup') return ack(callback, { ok: false, error: '전장 선택 단계가 아닙니다.' });
     if (!room.players.some(player => player.socketId === socket.id)) return ack(callback, { ok: false, error: '방 참가자만 전장을 선택할 수 있습니다.' });
+    if (room.hostId !== socket.user.sub) return ack(callback, { ok: false, error: '방장만 전장을 선택할 수 있습니다.' });
     if (!allowedStages.has(stage)) return ack(callback, { ok: false, error: '전장 정보가 올바르지 않습니다.' });
     room.stage = stage;
     io.to(room.code).emit('stage:update', { stage });
