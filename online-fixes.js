@@ -153,7 +153,6 @@
   if (typeof originalIo === 'function') {
     window.io = function (...args) {
       const socket = originalIo(...args);
-      let roomClosedListenerCount = 0;
       let battleStateListenerCount = 0;
       socketRef = socket;
       window.__diceOnlineSocket = socket;
@@ -173,28 +172,6 @@
               (visuals.attacks || []).forEach(args => originalAnimateAttack?.(...args));
               (visuals.vfx || []).forEach(v => originalPlayBattleVfx?.(v.key, v.attackerSide, v.defenderSide, v.opts || {}));
             });
-            return result;
-          });
-        }
-        if (eventName === 'room:closed' && ++roomClosedListenerCount === 2) {
-          return originalOn(eventName, function (message, ...eventArgs) {
-            const inBattle = typeof active !== 'undefined' && active;
-            const returnHome = inBattle && window.confirm('상대가 나갔습니다,메인화면으로 이동하시겠습니까?');
-            const result = listener.call(this, message, ...eventArgs);
-            if (inBattle && returnHome) {
-              $('reset')?.click();
-              if ($('onlineOverlay')) $('onlineOverlay').hidden = true;
-              if ($('modeScreen')) $('modeScreen').hidden = true;
-              if ($('rollScreen')) $('rollScreen').hidden = true;
-              if ($('homeScreen')) $('homeScreen').hidden = false;
-              $('gameApp')?.classList.remove('active');
-            } else if (inBattle) {
-              window.__diceOpponentLeft = true;
-              active = false;
-              if (typeof closeSkillDrawer === 'function') closeSkillDrawer(true);
-              const status = $('status');
-              if (status) status.textContent = message || '상대가 나갔습니다. 전투가 종료되었습니다.';
-            }
             return result;
           });
         }
@@ -280,9 +257,26 @@
         const status = $('status');
         if (status) status.textContent = message || '어리석은 자가 전투를 이탈했습니다';
       });
-      socket.on('room:closed', () => {
+      socket.on('room:closed', message => {
         waitingForPeer = false;
         setWaiting(false);
+        const inBattle = typeof active !== 'undefined' && active;
+        if (!inBattle) return;
+        const returnHome = window.confirm('상대가 나갔습니다,메인화면으로 이동하시겠습니까?');
+        if (returnHome) {
+          $('reset')?.click();
+          if ($('onlineOverlay')) $('onlineOverlay').hidden = true;
+          if ($('modeScreen')) $('modeScreen').hidden = true;
+          if ($('rollScreen')) $('rollScreen').hidden = true;
+          if ($('homeScreen')) $('homeScreen').hidden = false;
+          $('gameApp')?.classList.remove('active');
+        } else {
+          window.__diceOpponentLeft = true;
+          active = false;
+          if (typeof closeSkillDrawer === 'function') closeSkillDrawer(true);
+          const status = $('status');
+          if (status) status.textContent = message || '상대가 나갔습니다. 전투가 종료되었습니다.';
+        }
       });
       socket.on('battle:start', () => { window.__diceOpponentLeft = false; });
       $('reset')?.addEventListener('click', () => { window.__diceOpponentLeft = false; }, true);
