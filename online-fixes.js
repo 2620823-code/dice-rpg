@@ -22,7 +22,7 @@
     if (el) el.hidden = !show;
   }
 
-  // Online character setup must roll only the local human character.
+  // Online character setup rolls only the local human character.
   if (typeof rollSetup === 'function') {
     const originalRollSetup = rollSetup;
     rollSetup = function onlineRollSetup() {
@@ -49,14 +49,24 @@
     if (rollButton) rollButton.onclick = rollSetup;
   }
 
-  // Track each browser's own submitted readiness/action. A waiting event can
-  // display the overlay only in the tab that actually submitted something.
+  // Track this tab's own submissions. Filter the legacy controller's
+  // unconditional battle:waiting listener as well as this fix's listener.
   const originalIo = window.io;
   if (typeof originalIo === 'function') {
     window.io = function (...args) {
       const socket = originalIo(...args);
       socketRef = socket;
       window.__diceOnlineSocket = socket;
+
+      const originalOn = socket.on.bind(socket);
+      socket.on = function (eventName, listener) {
+        if (eventName === 'battle:waiting') {
+          return originalOn(eventName, function (...eventArgs) {
+            if (waitingForPeer) listener.apply(this, eventArgs);
+          });
+        }
+        return originalOn(eventName, listener);
+      };
 
       const originalEmit = socket.emit.bind(socket);
       socket.emit = function (eventName, ...eventArgs) {
@@ -121,7 +131,8 @@
     };
   }
 
-  // Delegate clicks so dynamically rendered stage cards also synchronize.
+  // Synchronize stage selection from either player, including dynamically
+  // rendered stage cards.
   document.addEventListener('click', event => {
     const card = event.target.closest?.('.stage-card');
     if (!card || !validStages.has(card.dataset.stage)) return;
