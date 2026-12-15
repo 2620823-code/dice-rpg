@@ -4,6 +4,14 @@
   const $ = id => document.getElementById(id);
   let socketRef = null;
   let waitingForPeer = false;
+  let roomClosedListenerCount = 0;
+  let battleStateListenerCount = 0;
+  let captureRoundVisuals = false;
+  let insideAttackAnimation = false;
+  let roundAttackVisuals = [];
+  let roundVfxVisuals = [];
+  let originalAnimateAttack = null;
+  let originalPlayBattleVfx = null;
   const validStages = new Set(['castle', 'desert', 'forest', 'coast']);
 
   function applyStage(stage) {
@@ -19,7 +27,38 @@
 
   function setWaiting(show) {
     const el = $('onlineWait');
-    if (el) el.hidden = !show;
+    if (!el) return;
+    const label = el.firstElementChild;
+    if (label) label.textContent = '조금만 기달려주세요';
+    el.hidden = !show;
+  }
+
+  // The host resolves each round locally. Capture its visual events and send
+  // only those small event descriptors to the guest with the state snapshot.
+  if (typeof animateAttack === 'function' && typeof playBattleVfx === 'function'
+      && typeof resolveFriendRound === 'function') {
+    originalAnimateAttack = animateAttack;
+    originalPlayBattleVfx = playBattleVfx;
+    animateAttack = function (...args) {
+      if (captureRoundVisuals) roundAttackVisuals.push(args.slice(0, 8));
+      insideAttackAnimation = true;
+      try { return originalAnimateAttack.apply(this, args); }
+      finally { insideAttackAnimation = false; }
+    };
+    playBattleVfx = function (key, attackerSide, defenderSide, opts = {}) {
+      if (captureRoundVisuals && !insideAttackAnimation) {
+        roundVfxVisuals.push({ key, attackerSide, defenderSide, opts: { ...opts } });
+      }
+      return originalPlayBattleVfx.call(this, key, attackerSide, defenderSide, opts);
+    };
+    const originalResolveFriendRound = resolveFriendRound;
+    resolveFriendRound = function (...args) {
+      captureRoundVisuals = true;
+      roundAttackVisuals = [];
+      roundVfxVisuals = [];
+      try { return originalResolveFriendRound.apply(this, args); }
+      finally { captureRoundVisuals = false; }
+    };
   }
 
   // The online controller owns room/host state. Do not infer the host from
@@ -126,6 +165,39 @@
             if (waitingForPeer) listener.apply(this, eventArgs);
           });
         }
+        if (eventName === 'battle:state' && ++battleStateListenerCount === 2) {
+          return originalOn(eventName, function (data, ...eventArgs) {
+            const result = listener.call(this, data, ...eventArgs);
+            const visuals = data?.snapshot?.visuals;
+            if (visuals) requestAnimationFrame(() => {
+              (visuals.attacks || []).forEach(args => originalAnimateAttack?.(...args));
+              (visuals.vfx || []).forEach(v => originalPlayBattleVfx?.(v.key, v.attackerSide, v.defenderSide, v.opts || {}));
+            });
+            return result;
+          });
+        }
+        if (eventName === 'room:closed' && ++roomClosedListenerCount === 2) {
+          return originalOn(eventName, function (message, ...eventArgs) {
+            const inBattle = typeof active !== 'undefined' && active;
+            const returnHome = inBattle && window.confirm('상대가 나갔습니다,메인화면으로 이동하시겠습니까?');
+            const result = listener.call(this, message, ...eventArgs);
+            if (inBattle && returnHome) {
+              $('reset')?.click();
+              if ($('onlineOverlay')) $('onlineOverlay').hidden = true;
+              if ($('modeScreen')) $('modeScreen').hidden = true;
+              if ($('rollScreen')) $('rollScreen').hidden = true;
+              if ($('homeScreen')) $('homeScreen').hidden = false;
+              $('gameApp')?.classList.remove('active');
+            } else if (inBattle) {
+              window.__diceOpponentLeft = true;
+              active = false;
+              if (typeof closeSkillDrawer === 'function') closeSkillDrawer(true);
+              const status = $('status');
+              if (status) status.textContent = message || '상대가 나갔습니다. 전투가 종료되었습니다.';
+            }
+            return result;
+          });
+        }
         return originalOn(eventName, listener);
       };
 
@@ -133,6 +205,7 @@
       socket.emit = function (eventName, ...eventArgs) {
         if (eventName === 'setup:ready' || eventName === 'battle:action') {
           waitingForPeer = true;
+          setWaiting(true);
           const last = eventArgs[eventArgs.length - 1];
           if (typeof last === 'function') {
             eventArgs[eventArgs.length - 1] = (...ackArgs) => {
@@ -147,6 +220,14 @@
         if (eventName === 'room:leave') {
           waitingForPeer = false;
           setWaiting(false);
+        }
+        if (eventName === 'battle:state' && eventArgs[0]?.snapshot) {
+          eventArgs[0].snapshot.visuals = {
+            attacks: roundAttackVisuals.slice(0, 16),
+            vfx: roundVfxVisuals.slice(0, 24)
+          };
+          roundAttackVisuals = [];
+          roundVfxVisuals = [];
         }
         return originalEmit(eventName, ...eventArgs);
       };
@@ -203,6 +284,8 @@
         waitingForPeer = false;
         setWaiting(false);
       });
+      socket.on('battle:start', () => { window.__diceOpponentLeft = false; });
+      $('reset')?.addEventListener('click', () => { window.__diceOpponentLeft = false; }, true);
       socket.on('disconnect', () => {
         waitingForPeer = false;
         setWaiting(false);
