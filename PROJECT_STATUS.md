@@ -15,6 +15,7 @@ Updated: 2026-12-15
 - Restored the opponent-left confirmation: "상대가 나갔습니다,메인화면으로 이동하시겠습니까?" If accepted, the game resets and returns to the home screen; if declined, the interrupted battle is stopped in place.
 - Kept existing combat calculations, character data, sprite assets, and stage-selection behavior unchanged.
 - Lightweight optimization: transmit only bounded visual-event descriptors alongside the existing state snapshot; keep the existing sprite sheets and pixel-art assets intact to avoid visual regressions.
+- Added `.vercelignore` to keep the unused 6.2 MB expanded-UI snapshot and two empty legacy HTML files in GitHub while excluding them from Vercel production uploads.
 
 ## Verification status
 - Source-level event-flow review completed.
