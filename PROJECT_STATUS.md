@@ -35,3 +35,11 @@ Updated: 2026-12-15
 - Existing battle calculations, arena selection, and animation behavior are unchanged.
 - Commit: `f3651d12d1f55ee05970b1b95dafc3ea176e8c5e`.
 - Production deployment was triggered; two-account live gameplay verification remains required after it becomes READY.
+
+
+## Opponent reset/forfeit confirmation follow-up — 2026-12-15
+- Fixed the remaining case where the opponent resets during an active battle but the local confirmation was skipped because the legacy `active` flag had already become false by the time `room:closed` arrived.
+- Track battle entry independently with `window.__diceOnlineBattleStarted`; set it on `battle:start`, consult it as well as the legacy flag on `room:closed`, and clear it when this tab intentionally emits `room:leave`.
+- Preserved the exact confirmation wording and both existing choices (return to main screen / stay on the interrupted battle screen).
+- Commit: `b05e871dbfe2e638a2437731341eb31bcf55ded8`.
+- Requires two-account production verification: start a battle, have the other player press reset, and confirm the prompt appears on the remaining player's screen.
