@@ -142,6 +142,7 @@ function roomView(room) {
   return {
     code: room.code,
     status: room.status,
+    stage: room.stage || 'castle',
     players: room.players.map(player => ({ id: player.userId, name: player.name }))
   };
 }
@@ -185,9 +186,9 @@ io.on('connection', socket => {
     if (socketRoom.has(socket.id)) leaveRoom(socket, '새 방에 입장했습니다.');
     const code = makeCode();
     const room = {
-      code, hostId: socket.user.sub, status: 'lobby',
+      code, hostId: socket.user.sub, status: 'lobby', stage: 'castle',
       players: [{ userId: socket.user.sub, name: socket.user.displayName, socketId: socket.id }],
-      ready: new Map(), actions: new Map(), stage: null
+      ready: new Map(), actions: new Map()
     };
     rooms.set(code, room);
     socketRoom.set(socket.id, code);
@@ -224,10 +225,11 @@ io.on('connection', socket => {
     if (room.players.length !== 2) return ack(callback, { ok: false, error: '두 플레이어가 모두 참가해야 합니다.' });
     if (room.status !== 'lobby') return ack(callback, { ok: false, error: '이미 준비가 진행 중입니다.' });
     room.status = 'setup';
+    room.stage = room.stage || 'castle';
     room.ready.clear();
     room.actions.clear();
     publishRoom(room);
-    io.to(room.code).emit('setup:start');
+    io.to(room.code).emit('setup:start', { stage: room.stage });
     ack(callback, { ok: true });
   });
 
@@ -236,22 +238,36 @@ io.on('connection', socket => {
     if (!room || room.status !== 'setup') return ack(callback, { ok: false, error: '캐릭터 준비 단계가 아닙니다.' });
     if (!room.players.some(player => player.socketId === socket.id)) return ack(callback, { ok: false, error: '방 참가자만 준비할 수 있습니다.' });
     if (!validCharacter(data?.character)) return ack(callback, { ok: false, error: '캐릭터 정보가 올바르지 않습니다.' });
-    room.ready.set(socket.user.sub, { character: data.character, stage: data.stage || null });
+    room.ready.set(socket.user.sub, { character: data.character });
     ack(callback, { ok: true });
-    if (room.ready.size === 1) socket.to(room.code).emit('battle:waiting');
+    // Only the player who has confirmed readiness should see the waiting indicator.
+    if (room.ready.size === 1) socket.emit('battle:waiting');
     if (room.ready.size === 2) {
+      io.to(room.code).emit('battle:waiting:clear');
       const host = room.players.find(player => player.userId === room.hostId);
       const guest = room.players.find(player => player.userId !== room.hostId);
       const hostReady = room.ready.get(host.userId);
       const guestReady = room.ready.get(guest.userId);
       room.status = 'battle';
-      room.stage = hostReady.stage || guestReady.stage || null;
+      room.stage = room.stage || 'castle';
       const players = [hostReady.character, guestReady.character];
       const hostSocket = io.sockets.sockets.get(host.socketId);
       const guestSocket = io.sockets.sockets.get(guest.socketId);
       hostSocket?.emit('battle:start', { players, stage: room.stage, role: 'host' });
       guestSocket?.emit('battle:start', { players, stage: room.stage, role: 'guest' });
     }
+  });
+
+  socket.on('stage:select', (data, callback) => {
+    const room = rooms.get(socketRoom.get(socket.id));
+    const stage = String(data?.stage || '');
+    const allowedStages = new Set(['castle', 'desert', 'forest', 'coast']);
+    if (!room || room.status !== 'setup') return ack(callback, { ok: false, error: '전장 선택 단계가 아닙니다.' });
+    if (!room.players.some(player => player.socketId === socket.id)) return ack(callback, { ok: false, error: '방 참가자만 전장을 선택할 수 있습니다.' });
+    if (!allowedStages.has(stage)) return ack(callback, { ok: false, error: '전장 정보가 올바르지 않습니다.' });
+    room.stage = stage;
+    io.to(room.code).emit('stage:update', { stage });
+    ack(callback, { ok: true, stage });
   });
 
   socket.on('battle:action', (data, callback) => {
