@@ -1869,10 +1869,10 @@ $('reset').onclick=()=>{$('resultBackdrop').hidden=true;closeSkillDrawer(true);c
  const originalRollSetup=rollSetup;
  $('rollDice').addEventListener('click',()=>{if(online.setupStarted&&gameMode==='ai')setTimeout(()=>{$('enterBattle').disabled=!P;},0)},true);
  $('reset').addEventListener('click',()=>{if(!online.room||!active)return;if(online.socket?.connected)online.socket.emit('room:leave');online.room=null;online.role=null;online.isHost=false;online.setupStarted=false;online.ready=false;online.actionSent=false;syncStagePickerPermission();},true);
- $('enterBattle').addEventListener('click',e=>{if(!online.setupStarted||gameMode!=='ai')return;e.stopImmediatePropagation();e.preventDefault();if(!P){alert('먼저 주사위를 굴려 캐릭터를 생성하세요.');return;}if(online.ready)return;online.ready=true;$('enterBattle').disabled=true;wait(true);online.socket.emit('setup:ready',{character:JSON.parse(JSON.stringify(P)),...(online.isHost?{stage:selectedStage}:{})},res=>{if(!res?.ok){online.ready=false;wait(false);alert(res?.error||'준비 상태를 전송하지 못했습니다.')}});},true);
+ $('enterBattle').addEventListener('click',e=>{if(!online.setupStarted||gameMode!=='ai')return;e.stopImmediatePropagation();e.preventDefault();if(!P){alert('먼저 주사위를 굴려 캐릭터를 생성하세요.');return;}if(online.ready)return;online.ready=true;$('enterBattle').disabled=true;online.socket.emit('setup:ready',{character:JSON.parse(JSON.stringify(P)),...(online.isHost?{stage:selectedStage}:{})},res=>{if(!res?.ok){online.ready=false;wait(false);alert(res?.error||'준비 상태를 전송하지 못했습니다.')}});},true);
  // Online actions are hidden until both players have committed an action. The room host resolves the existing battle engine once.
  const originalSubmitFriendAction=submitFriendAction;
- submitFriendAction=function(key,name,cost){if(!online.room||!online.socket?.connected){return originalSubmitFriendAction(key,name,cost)}if(!active||online.actionSent)return;const actor=online.role==='host'?P:E;if(key==='energyDrink'&&(actor.item!=='energyDrink'||actor.sp>=20))return;if(actor.sp<cost||(key==='heal'&&(actor.healUsed||actor.hp>=actor.maxHp)))return;online.actionSent=true;closeSkillDrawer(true);wait(true);online.socket.emit('battle:action',{key,name,cost},res=>{if(!res?.ok){online.actionSent=false;wait(false);alert(res?.error||'행동을 제출하지 못했습니다.')}})};
+ submitFriendAction=function(key,name,cost){if(!online.room||!online.socket?.connected){return originalSubmitFriendAction(key,name,cost)}if(!active||online.actionSent)return;const actor=online.role==='host'?P:E;if(key==='energyDrink'&&(actor.item!=='energyDrink'||actor.sp>=20))return;if(actor.sp<cost||(key==='heal'&&(actor.healUsed||actor.hp>=actor.maxHp)))return;online.actionSent=true;closeSkillDrawer(true);online.socket.emit('battle:action',{key,name,cost},res=>{if(!res?.ok){online.actionSent=false;wait(false);alert(res?.error||'행동을 제출하지 못했습니다.')}})};
  // Do not let local two-device clients run the original hand-off button flow.
  $('friendHandoffButton').addEventListener('click',e=>{if(online.room){e.preventDefault();e.stopImmediatePropagation()}},true);
 })();
@@ -3842,4 +3842,4 @@ html body .equipment-item-list b{display:flex;align-items:center;gap:6px}
   #arena *, #arena::before, #arena::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 </style>
-</body></html>
+<script src="./online-fixes.js"></script>\n</body></html>
