@@ -13,3 +13,5 @@ services:
         generateValue: true
       - key: ALLOWED_ORIGINS
         value: "*"
+      - key: DATA_DIR
+        value: /var/data
