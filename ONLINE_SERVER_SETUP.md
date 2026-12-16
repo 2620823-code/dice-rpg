@@ -13,7 +13,18 @@ The game page is static, so the online multiplayer server must run as a separate
 7. Edit `online-config.js` and set `window.DICE_RPG_SERVER_URL` to that URL, then commit the change.
 8. Redeploy the static game site. Open the game and choose **온라인 친구 대전**.
 
-## Local test
+## Automated persistence test
+
+Run the integration test against an isolated temporary SQLite directory. It creates two disposable test accounts, adds them as friends, sends a message, restarts the local server process, and verifies that both accounts, the friendship, and the message can still be read.
+
+```bash
+npm install
+npm test
+```
+
+The test does not connect to or modify production data. Its temporary database is deleted after the test. The local test reports ephemeral storage because its temporary directory is not a mounted persistent disk; this verifies SQLite process-restart behavior, not Render disk attachment.
+
+## Local server
 
 ```bash
 npm install
