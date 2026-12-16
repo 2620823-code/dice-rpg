@@ -159,11 +159,6 @@
 
       const originalOn = socket.on.bind(socket);
       socket.on = function (eventName, listener) {
-        if (eventName === 'battle:waiting') {
-          return originalOn(eventName, function (...eventArgs) {
-            if (waitingForPeer) listener.apply(this, eventArgs);
-          });
-        }
         if (eventName === 'battle:state' && ++battleStateListenerCount === 2) {
           return originalOn(eventName, function (data, ...eventArgs) {
             const result = listener.call(this, data, ...eventArgs);
@@ -182,7 +177,8 @@
       socket.emit = function (eventName, ...eventArgs) {
         if (eventName === 'setup:ready' || eventName === 'battle:action') {
           waitingForPeer = true;
-          setWaiting(true);
+          // The server notifies only the peer who has not submitted yet.
+          // Never show the waiting overlay on the player who just submitted.
           const last = eventArgs[eventArgs.length - 1];
           if (typeof last === 'function') {
             eventArgs[eventArgs.length - 1] = (...ackArgs) => {
@@ -237,7 +233,7 @@
         setStagePermission();
       });
       socket.on('battle:waiting', () => {
-        if (waitingForPeer) setWaiting(true);
+        setWaiting(true);
       });
       socket.on('battle:waiting:clear', () => {
         waitingForPeer = false;
