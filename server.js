@@ -2,6 +2,7 @@
 
 const path = require('node:path');
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const express = require('express');
 const http = require('node:http');
 const cors = require('cors');
@@ -35,6 +36,47 @@ db.exec(`
 `);
 const findUser = db.prepare('SELECT id, password_hash, display_name FROM users WHERE id = ?');
 const createUser = db.prepare('INSERT INTO users (id, password_hash, display_name) VALUES (?, ?, ?)');
+const userColumns = db.pragma('table_info(users)').map(column => column.name);
+if (!userColumns.includes('friend_code')) db.exec('ALTER TABLE users ADD COLUMN friend_code TEXT');
+db.exec(`
+  CREATE UNIQUE INDEX IF NOT EXISTS users_friend_code_unique ON users(friend_code);
+  CREATE TABLE IF NOT EXISTS friendships (
+    user_id TEXT NOT NULL,
+    friend_id TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, friend_id),
+    CHECK (user_id <> friend_id)
+  );
+  CREATE TABLE IF NOT EXISTS direct_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sender_id TEXT NOT NULL,
+    recipient_id TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS direct_messages_pair_idx
+    ON direct_messages(sender_id, recipient_id, id);
+`);
+const FRIEND_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function makeFriendCode() {
+  let code;
+  do {
+    const suffix = Array.from({ length: 8 }, () => FRIEND_CODE_CHARS[crypto.randomInt(FRIEND_CODE_CHARS.length)]).join('');
+    code = 'DR-' + suffix;
+  } while (db.prepare('SELECT 1 FROM users WHERE friend_code = ?').get(code));
+  return code;
+}
+const getFriendCode = db.prepare('SELECT friend_code FROM users WHERE id = ?');
+function ensureFriendCode(userId) {
+  let code = getFriendCode.get(userId)?.friend_code;
+  if (!code) {
+    code = makeFriendCode();
+    db.prepare('UPDATE users SET friend_code = ? WHERE id = ?').run(code, userId);
+  }
+  return code;
+}
+const areFriends = db.prepare('SELECT 1 FROM friendships WHERE user_id = ? AND friend_id = ?');
+
 
 const app = express();
 app.disable('x-powered-by');
