@@ -156,6 +156,7 @@
       let battleStateListenerCount = 0;
       socketRef = socket;
       window.__diceOnlineSocket = socket;
+      window.dispatchEvent(new Event('dice-online-socket-ready'));
 
       const originalOn = socket.on.bind(socket);
       socket.on = function (eventName, listener) {
