@@ -43,3 +43,15 @@ Updated: 2026-12-15
 - Preserved the exact confirmation wording and both existing choices (return to main screen / stay on the interrupted battle screen).
 - Commit: `b05e871dbfe2e638a2437731341eb31bcf55ded8`.
 - Requires two-account production verification: start a battle, have the other player press reset, and confirm the prompt appears on the remaining player's screen.
+
+
+## Friend system and text chat — 2026-12-16
+- Confirmed the online server already contains authenticated friend-code creation (7-character code, 15-minute expiry), friend registration, friend-list retrieval, and text-only direct-message APIs (1,000-character limit).
+- Added `friend-system.js`: friend-code issue/display, code-based friend registration, friend list, and text-only chat UI.
+- Added a compact in-battle chat drawer. It only enables the battle opponent chat when the opponent is registered as a friend; messages are stored and retrieved through the authenticated friend-message API.
+- Updated `online-config.js` to load the friend UI after `online-fixes.js`.
+- Existing battle calculations, room creation/joining, readiness, arena selection, and animation code were not modified.
+- Source syntax check passed for `friend-system.js`.
+- Commits: `f061cac` (friend UI), `b759f3c` (script loading), `1a37c7d` (battle detection and sender identity).
+- Deployment and two-account live verification are still pending. The Render health endpoint could not be independently reached in this check.
+- Note: Render is currently configured as a free service without a persistent disk. SQLite data may not survive service restarts/redeploys; account/friend/message persistence should be verified or moved to persistent storage before relying on it long term.
