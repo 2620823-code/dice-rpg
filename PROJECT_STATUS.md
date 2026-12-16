@@ -73,3 +73,12 @@ Updated: 2026-12-15
 - Added a script-load error log for `online-fixes.js`.
 - Commits: `fd634f4`, `6138d98`.
 - This improves error visibility but does not prove the Render service is healthy or repair an incorrect Render URL/deployment. Live health, account, friend-code, and messaging tests remain blocked until the Render service endpoint can be verified.
+
+
+## PostgreSQL migration preparation — 2026-12-16
+- Created isolated branch `feature/postgres-migration`; production `main` was not changed and no Render deployment was triggered.
+- Added `scripts/migrate-sqlite-to-postgres.js`: opens the SQLite source read-only, checks SQLite integrity, refuses a non-empty PostgreSQL destination, imports users (including existing bcrypt hashes), friend codes, friendships and messages in one transaction, preserves message IDs/timestamps, and verifies row counts.
+- Added `pg` dependency and `migrate:sqlite-to-postgres` npm script.
+- Added `POSTGRES_MIGRATION.md` with backup, import, verification and cutover sequence.
+- Important: `server.js` still uses SQLite at this stage. The production database has not been switched. Do not deploy this preparation branch as the final migration.
+- The actual SQLite database file is not in GitHub and cannot be read from repository access. Its existence and contents on Render remain unverified. Obtain a consistent backup before attempting import or changing production storage.
