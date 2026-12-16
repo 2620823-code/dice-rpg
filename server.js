@@ -90,7 +90,42 @@ function auth(req, res, next) {
 function publicUser(user) {
   return { id: user.id, name: user.display_name };
 }
-app.get('/health', (_req, res) => res.json({ ok: true, service: 'dice-rpg-online' }));
+function persistentDiskMounted() {
+  // Render exposes a persistent disk as a mount at the configured mount path.
+  // Checking mountinfo avoids treating a plain /var/data directory as durable.
+  try {
+    const resolvedDataDir = fs.realpathSync(dataDir);
+    return fs.readFileSync('/proc/self/mountinfo', 'utf8').split('\n').some(line => {
+      const fields = line.split(' ');
+      const mountPath = fields[4]?.replace(/\\([0-7]{3})/g, (_match, octal) =>
+        String.fromCharCode(parseInt(octal, 8))
+      );
+      return !!mountPath && path.resolve(mountPath) === resolvedDataDir;
+    });
+  } catch {
+    return false;
+  }
+}
+app.get('/health', (_req, res) => {
+  let database = 'ok';
+  try {
+    const result = db.prepare('PRAGMA quick_check').get();
+    if (result?.quick_check !== 'ok') database = 'error';
+  } catch {
+    database = 'error';
+  }
+  const diskMounted = persistentDiskMounted();
+  res.status(database === 'ok' ? 200 : 503).json({
+    ok: database === 'ok',
+    service: 'dice-rpg-online',
+    database,
+    storage: {
+      persistentDiskMounted: diskMounted,
+      kind: diskMounted ? 'persistent-disk' : 'ephemeral',
+      mountPath: dataDir
+    }
+  });
+});
 app.post('/api/signup', async (req, res) => {
   try {
     const id = String(req.body?.id || '').trim().toLowerCase();
@@ -131,7 +166,7 @@ app.post('/api/me', auth, (req, res) => {
 // Friend codes, friend list, and text-only direct messages.
 function orderedPair(a, b) { return a < b ? [a, b] : [b, a]; }
 function cleanMessage(value) {
-  return String(value || '').replace(/[\\u0000-\\u001f\\u007f]/g, ' ').trim().slice(0, 1000);
+  return String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 1000);
 }
 app.post('/api/friends/code', auth, (req, res) => {
   const userId = req.auth.sub;
