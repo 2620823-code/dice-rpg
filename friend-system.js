@@ -7,13 +7,27 @@
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const token = () => localStorage.getItem('diceRpgOnlineToken') || '';
   async function api(path, options = {}) {
-    const response = await fetch(server + path, {
-      method: options.method || 'GET',
-      headers: { ...(options.body ? {'Content-Type':'application/json'} : {}), ...(token() ? {Authorization:'Bearer ' + token()} : {}) },
-      ...(options.body ? {body: JSON.stringify(options.body)} : {})
-    });
-    const data = await response.json().catch(() => ({error:'서버 응답을 읽을 수 없습니다.'}));
-    if (!response.ok) throw new Error(data.error || '요청을 처리하지 못했습니다.');
+    let response;
+    try {
+      response = await fetch(server + path, {
+        method: options.method || 'GET',
+        headers: { ...(options.body ? {'Content-Type':'application/json'} : {}), ...(token() ? {Authorization:'Bearer ' + token()} : {}) },
+        ...(options.body ? {body: JSON.stringify(options.body)} : {})
+      });
+    } catch (error) {
+      throw new Error('온라인 서버에 연결할 수 없습니다. 서버 주소와 Render 서비스 상태를 확인해 주세요. (' + (error?.message || '네트워크 오류') + ')');
+    }
+    const contentType = response.headers.get('content-type') || '';
+    const raw = await response.text();
+    let data = null;
+    if (raw && contentType.toLowerCase().includes('application/json')) {
+      try { data = JSON.parse(raw); } catch (_) {}
+    }
+    if (!data || typeof data !== 'object') {
+      const preview = raw.replace(/\\s+/g, ' ').trim().slice(0, 140);
+      throw new Error('서버가 JSON이 아닌 응답을 반환했습니다. HTTP ' + response.status + ', Content-Type: ' + (contentType || '없음') + (preview ? ', 응답: ' + preview : '') + '. Render 서버 로그를 확인해 주세요.');
+    }
+    if (!response.ok) throw new Error(data.error || ('서버 요청 실패 (HTTP ' + response.status + ')'));
     return data;
   }
   function ensureStyles() {
