@@ -363,7 +363,11 @@ io.on('connection', socket => {
     room.ready.set(socket.user.sub, { character: data.character });
     ack(callback, { ok: true });
     // Only the player who has confirmed readiness should see the waiting indicator.
-    if (room.ready.size === 1) socket.emit('battle:waiting');
+    if (room.ready.size === 1) {
+      const waitingPlayer = room.players.find(player => player.userId !== socket.user.sub);
+      const waitingSocket = waitingPlayer && io.sockets.sockets.get(waitingPlayer.socketId);
+      waitingSocket?.emit('battle:waiting');
+    }
     if (room.ready.size === 2) {
       io.to(room.code).emit('battle:waiting:clear');
       const host = room.players.find(player => player.userId === room.hostId);
@@ -405,7 +409,11 @@ io.on('connection', socket => {
     }
     room.actions.set(socket.user.sub, { key, name, cost });
     ack(callback, { ok: true });
-    if (room.actions.size === 1) socket.emit('battle:waiting');
+    if (room.actions.size === 1) {
+      const waitingPlayer = room.players.find(player => player.userId !== socket.user.sub);
+      const waitingSocket = waitingPlayer && io.sockets.sockets.get(waitingPlayer.socketId);
+      waitingSocket?.emit('battle:waiting');
+    }
     if (room.actions.size === 2) {
       const host = room.players.find(player => player.userId === room.hostId);
       const hostSocket = host && io.sockets.sockets.get(host.socketId);
