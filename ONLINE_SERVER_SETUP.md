@@ -6,7 +6,7 @@ The game page is static, so the online multiplayer server must run as a separate
 
 1. Deploy this repository as a Node web service using the included `render.yaml`.
 2. Keep the generated `JWT_SECRET` private. Render generates it automatically.
-3. Add a persistent disk mounted at `/var/data` in the hosting dashboard so account data in SQLite survives service restarts. The free service plan may not include persistent disks.
+3. The server now uses `DATA_DIR=/var/data` in production. Attach a persistent disk mounted at `/var/data` in the hosting dashboard so accounts, friendships, and messages survive restarts. Without that disk (including on hosting tiers that do not support persistent disks), data remains on the temporary filesystem and can be lost.
 4. After deployment, copy the service's HTTPS URL.
 5. Edit `online-config.js` and set `window.DICE_RPG_SERVER_URL` to that URL, then commit the change.
 6. Redeploy the static game site. Open the game and choose **온라인 친구 대전**.
