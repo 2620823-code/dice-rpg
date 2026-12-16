@@ -1,6 +1,6 @@
 # DICE RPG Project Status
 
-Updated: 2026-12-15
+Updated: 2026-12-16
 
 ## Active source
 - Repository: 2620823-code/dice-rpg
@@ -65,3 +65,12 @@ Updated: 2026-12-15
 - Updated server setup notes: a disk must still be attached at `/var/data`; the current Render free plan configuration does not itself provide durable storage. Do not rely on account/friend/message persistence across restarts until that disk is attached.
 - Commits: `8027952` (server hardening), `25f9994` (Render data path), documentation follow-up.
 - Live health endpoint could not be reached from the available verification environment. Two-account signup/login, friend-code exchange, chat delivery, and restart-persistence tests remain outstanding.
+
+
+## Persistent storage and live verification — 2026-12-16
+- Confirmed from the current Render documentation that Free web services cannot attach persistent disks; persistent disks require a paid web-service compute plan. Free Render Postgres is not a durable free alternative because free instances expire after 30 days.
+- The existing server already points production SQLite at `/var/data`, but the repository's Render service is configured with `plan: free`; therefore the configured directory alone does not establish persistence.
+- Added a health diagnostic on branch `fix/persistence-health-verification`: `/health` now runs SQLite `PRAGMA quick_check` and reports `storage.persistentDiskMounted`, `storage.kind`, and `storage.mountPath`. It checks the actual Linux mount table rather than assuming that a directory named `/var/data` is persistent.
+- Updated `ONLINE_SERVER_SETUP.md` with the required paid-plan/disk setup and the health-response acceptance check. No paid resources were provisioned or billing changes made.
+- Live endpoint checks could not be completed from this execution environment: the Render health URL was inaccessible through the available web fetch, and direct DNS resolution was unavailable in the container. No test accounts or production records were created.
+- Remaining blockers: the service owner must approve any paid compute/disk cost and attach the disk at `/var/data`; then redeploy, confirm `persistentDiskMounted: true`, and run two-account API/chat plus restart-persistence tests. Active Socket.IO rooms are in-memory and will still reset when the server restarts.
