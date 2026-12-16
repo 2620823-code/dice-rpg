@@ -74,3 +74,11 @@ Updated: 2026-12-16
 - Updated `ONLINE_SERVER_SETUP.md` with the required paid-plan/disk setup and the health-response acceptance check. No paid resources were provisioned or billing changes made.
 - Live endpoint checks could not be completed from this execution environment: the Render health URL was inaccessible through the available web fetch, and direct DNS resolution was unavailable in the container. No test accounts or production records were created.
 - Remaining blockers: the service owner must approve any paid compute/disk cost and attach the disk at `/var/data`; then redeploy, confirm `persistentDiskMounted: true`, and run two-account API/chat plus restart-persistence tests. Active Socket.IO rooms are in-memory and will still reset when the server restarts.
+
+
+## Automated server verification added — 2026-12-16
+- Added `npm test` integration coverage using isolated temporary SQLite data. It creates two test users, links them through a friend code, sends a text message, restarts the server process, and verifies that account, friendship, and message data remain readable.
+- Added a two-client Socket.IO test covering authenticated connections, room create/join, arena synchronization, battle start after both players are ready, and turn resolution after both actions arrive.
+- Corrected the chat sanitizer so actual ASCII control characters are replaced with spaces; added an assertion for newline handling.
+- Added a GitHub Actions workflow to run both integration tests on branch pushes and pull requests.
+- These tests are committed on `fix/persistence-health-verification`. CI execution and the live Render endpoint still need confirmation; the tests have not yet been reported as passing. They use disposable local data and do not touch production accounts.
