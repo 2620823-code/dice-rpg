@@ -82,3 +82,5 @@ Updated: 2026-12-16
 - Corrected the chat sanitizer so actual ASCII control characters are replaced with spaces; added an assertion for newline handling.
 - Added a GitHub Actions workflow to run both integration tests on branch pushes and pull requests.
 - These tests are committed on `fix/persistence-health-verification`. CI execution and the live Render endpoint still need confirmation; the tests have not yet been reported as passing. They use disposable local data and do not touch production accounts.
+
+- CI verification result: GitHub Actions run `49704902813` completed successfully on commit `42ca0f7d620bbcc21f5d8213cedf660895528876`; dependency installation and both automated integration tests passed. This verifies local SQLite process-restart persistence and two-client Socket.IO event flow, not a Render persistent-disk mount or live production behavior.
