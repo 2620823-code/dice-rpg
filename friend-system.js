@@ -158,12 +158,17 @@
   }
   function currentUserId() {
     const online = window.DICE_RPG_ONLINE_STATE;
-    return online?.user?.id || '';
+    if (online?.user?.id) return online.user.id;
+    try {
+      const payload = token().split('.')[1];
+      if (payload) return JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))).sub || '';
+    } catch (_) {}
+    return '';
   }
   function updateBattleChat() {
     const online = window.DICE_RPG_ONLINE_STATE;
     const app = $('gameApp');
-    const inBattle = !!(online?.room && online.room.status === 'battle' && app?.classList.contains('active'));
+    const inBattle = !!(online?.room && window.__diceOnlineBattleStarted === true && app?.classList.contains('active'));
     ensureChatUI();
     if (!inBattle) {
       if ($('diceFriendChat')) $('diceFriendChat').hidden = true;
