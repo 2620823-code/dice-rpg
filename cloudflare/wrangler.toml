@@ -1,0 +1,9 @@
+name = "dice-rpg-api"
+main = "worker.js"
+compatibility_date = "2026-12-16"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dice-rpg-db"
+database_id = "2d23a494-bc60-4443-9369-7df6fcd26e49"
+migrations_dir = "migrations"
