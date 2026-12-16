@@ -2,6 +2,7 @@
 
 const path = require('node:path');
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const express = require('express');
 const http = require('node:http');
 const cors = require('cors');
@@ -20,11 +21,12 @@ if (!JWT_SECRET && NODE_ENV === 'production') {
 }
 const SECRET = JWT_SECRET || 'local-development-secret-change-before-deploy';
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || '*').split(',').map(v => v.trim()).filter(Boolean);
-const dataDir = process.env.DATA_DIR || path.join(__dirname, 'data');
+const dataDir = process.env.DATA_DIR || (NODE_ENV === 'production' ? '/var/data' : path.join(__dirname, 'data'));
 fs.mkdirSync(dataDir, { recursive: true });
 
 const db = new Database(path.join(dataDir, 'dice-rpg.sqlite'));
 db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
@@ -137,7 +139,7 @@ app.post('/api/friends/code', auth, (req, res) => {
   db.prepare('DELETE FROM friend_codes WHERE user_id = ?').run(userId);
   let code = '';
   for (let i = 0; i < 8; i++) {
-    code = Array.from({ length: 7 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+    code = Array.from({ length: 7 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[crypto.randomInt(32)]).join('');
     if (!db.prepare('SELECT 1 FROM friend_codes WHERE code = ?').get(code)) break;
   }
   const expiresAt = Date.now() + 15 * 60 * 1000;
