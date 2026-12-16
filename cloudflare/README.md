@@ -38,3 +38,26 @@ The exporter opens the source database read-only and reports row counts. Store t
 ## Not switched yet
 
 The current production client still targets the Render Socket.IO endpoint in `online-config.js`. Do not change that URL until the Worker API and Durable Object room protocol are implemented and verified. The current Socket.IO server keeps rooms in process memory, so simply moving its files to Workers would not preserve multiplayer behavior.
+
+
+## Worker API implementation
+
+The first Worker implementation is in `cloudflare/src/index.js`. It implements the existing HTTP contract:
+
+- `GET /health`
+- `POST /api/signup`, `POST /api/login`, `POST /api/me`
+- `POST /api/friends/code`, `POST /api/friends/add`
+- `GET /api/friends`
+- `GET/POST /api/friends/:friendId/messages`
+
+It uses the existing D1 binding name `DB` and bcrypt-compatible password hashes, so imported accounts can keep their current password hashes.
+
+### Before deploying this Worker source
+
+1. Keep the current Render service and database untouched.
+2. In Worker Settings → Variables and Secrets, add a **Secret** named `JWT_SECRET` with a long random value. Do not put the secret in GitHub or send it in chat.
+3. Confirm the existing D1 binding is named exactly `DB` and points to `dice-rpg-db`.
+4. Apply `schema.sql` only after checking whether the existing database already contains tables. The statements use `IF NOT EXISTS`, but inspect first so we do not overlook pre-existing data.
+5. Fill the existing database's ID into `wrangler.toml` only if deploying with Wrangler. The dashboard binding already supplies the database to a dashboard-managed deployment.
+
+**Important:** this is the HTTP API migration stage only. The existing game still uses Socket.IO events. Cloudflare Durable Objects require a compatible WebSocket client/protocol, so do not change `online-config.js` or point the game at this Worker yet. Multiplayer room migration and two-account verification must happen before switching the frontend.
