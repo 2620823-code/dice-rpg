@@ -16,9 +16,11 @@ window.DICE_RPG_SERVER_URL = 'https://dice-rpg-online.onrender.com';
     if (!requestUrl.startsWith(serverPrefix)) return response;
 
     const contentType = response.headers.get('content-type') || '';
-    if (contentType.toLowerCase().includes('application/json')) return response;
-
     const body = await response.clone().text().catch(() => '');
+    if (contentType.toLowerCase().includes('application/json')) {
+      try { JSON.parse(body); return response; } catch (_) {}
+    }
+
     const preview = body.replace(/\\s+/g, ' ').trim().slice(0, 180);
     const error = '온라인 서버가 JSON이 아닌 응답을 반환했습니다. HTTP ' +
       response.status + ', Content-Type: ' + (contentType || '없음') +
