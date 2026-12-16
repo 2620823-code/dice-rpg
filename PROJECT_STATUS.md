@@ -73,3 +73,11 @@ Updated: 2026-12-15
 - Added a script-load error log for `online-fixes.js`.
 - Commits: `fd634f4`, `6138d98`.
 - This improves error visibility but does not prove the Render service is healthy or repair an incorrect Render URL/deployment. Live health, account, friend-code, and messaging tests remain blocked until the Render service endpoint can be verified.
+
+## Server deployment investigation — 2026-12-17
+- Rechecked the current `main` branch. Its head is `503fcaa77c6ddb15c10e4d84d633230bc81e316c` (friend-chat control-character filtering).
+- Confirmed the deployed source tree contains the authenticated `GET /api/friends` route in `server.js`, plus the friend-code and message endpoints. The configured client base URL is `https://dice-rpg-online.onrender.com`.
+- Therefore, a live `Cannot GET /api/friends` response is not explained by the current repository source; it indicates the running Render service is not serving this current `server.js` (wrong service/root/start command or stale deployment). Do not add duplicate routes or alter the client URL without confirming which service answered `/health`.
+- Current Render blueprint is still `plan: free` with `DATA_DIR=/var/data`. The earlier `EACCES` failure and lack of a persistent disk mean this configuration cannot be treated as durable storage. Do not reset/recreate the service or database.
+- Cloudflare D1 was previously created but reported empty. No verified export of the existing SQLite accounts/friends/messages or completed migration has been confirmed. Do not point production at the empty D1 database.
+- Live Render requests could not be independently checked from this environment. Remaining release gates: verify the exact Render service/deploy commit; resolve the live 404; preserve/export any existing SQLite data before storage migration; then test signup/login, friend-code exchange, friend list, two-way chat, and two-account Socket.IO battle.
