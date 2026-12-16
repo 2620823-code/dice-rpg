@@ -130,7 +130,7 @@ test('accounts, friendships, and messages survive a server process restart', asy
   const aliceFriends = await api(running.baseUrl, '/api/friends', { token: aliceAgain.token });
   assert.deepEqual(aliceFriends.friends.map(friend => friend.id), ['bob_test']);
 
-  const messages = await api(running.baseUrl, '/api/friends/bob_test/messages', { token: bobAgain.token });
+  const messages = await api(running.baseUrl, '/api/friends/alice_test/messages', { token: bobAgain.token });
   assert.equal(messages.messages.length, 1);
   assert.equal(messages.messages[0].senderId, 'alice_test');
   assert.equal(messages.messages[0].body, 'hello world');
