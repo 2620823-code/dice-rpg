@@ -55,3 +55,13 @@ Updated: 2026-12-15
 - Commits: `f061cac` (friend UI), `b759f3c` (script loading), `1a37c7d` (battle detection and sender identity).
 - Deployment and two-account live verification are still pending. The Render health endpoint could not be independently reached in this check.
 - Note: Render is currently configured as a free service without a persistent disk. SQLite data may not survive service restarts/redeploys; account/friend/message persistence should be verified or moved to persistent storage before relying on it long term.
+
+
+## Friend-system hardening follow-up — 2026-12-16
+- Confirmed the latest friend-code, friend-list, and text-chat implementation is present on `main`.
+- Hardened 7-character friend-code generation to use Node's cryptographic random integer source instead of `Math.random`.
+- Enabled SQLite foreign-key enforcement so declared relationship/message cascades are actually enforced.
+- Aligned production SQLite storage with Render's documented persistent-disk mount: production defaults to `/var/data`, and `render.yaml` now sets `DATA_DIR=/var/data`.
+- Updated server setup notes: a disk must still be attached at `/var/data`; the current Render free plan configuration does not itself provide durable storage. Do not rely on account/friend/message persistence across restarts until that disk is attached.
+- Commits: `8027952` (server hardening), `25f9994` (Render data path), documentation follow-up.
+- Live health endpoint could not be reached from the available verification environment. Two-account signup/login, friend-code exchange, chat delivery, and restart-persistence tests remain outstanding.
