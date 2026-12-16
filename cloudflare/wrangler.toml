@@ -1,0 +1,8 @@
+name = "dice-rpg-api"
+main = "src/index.js"
+compatibility_date = "2026-12-17"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dice-rpg-db"
+database_id = "REPLACE_WITH_EXISTING_D1_DATABASE_ID"
