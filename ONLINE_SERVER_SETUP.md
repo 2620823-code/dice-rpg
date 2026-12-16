@@ -15,7 +15,7 @@ The game page is static, so the online multiplayer server must run as a separate
 
 ## Automated persistence test
 
-Run the integration test against an isolated temporary SQLite directory. It creates two disposable test accounts, adds them as friends, sends a message, restarts the local server process, and verifies that both accounts, the friendship, and the message can still be read.
+Run the integration test against an isolated temporary SQLite directory. It creates two disposable test accounts, adds them as friends, sends a message, restarts the local server process, and verifies that both accounts, the friendship, and the message can still be read. A second test connects two authenticated Socket.IO clients and verifies room joining, synchronized arena selection, readiness-gated battle start, and turn resolution after both actions are submitted.
 
 ```bash
 npm install
