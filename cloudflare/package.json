@@ -1,0 +1,17 @@
+{
+  "name": "dice-rpg-cloudflare-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "d1:local": "wrangler d1 migrations apply dice-rpg-online --local",
+    "d1:remote": "wrangler d1 migrations apply dice-rpg-online --remote"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
