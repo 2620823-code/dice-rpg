@@ -1,46 +1,46 @@
 # DICE RPG — Cloudflare server migration
 
-This directory is an isolated migration scaffold. It does not replace the
-current Render service or change the production frontend configuration.
+This directory is an isolated migration. It does not replace the current Render service or change the production frontend configuration.
 
 ## Target architecture
 
-- Cloudflare Workers: HTTP API and authentication endpoints.
+- Cloudflare Workers: HTTP API and authentication.
 - Cloudflare D1: users, friend codes, friendships, and direct text messages.
-- Durable Objects: authoritative two-player room state and hibernatable
-  WebSocket connections.
+- Durable Objects: authoritative two-player room state and WebSocket connections.
+
+## Current implementation status
+
+- [x] D1 schema for accounts, friend codes, friendships, and messages.
+- [x] Worker health endpoint and D1 connectivity check.
+- [x] Signup/login using bcrypt password hashes and HS256 JWTs.
+- [x] Authenticated profile, friend-code, friend-list, and text-message APIs.
+- [ ] Durable Object room lifecycle and game event protocol.
+- [ ] Browser client adapter. The current browser uses Socket.IO; a plain WebSocket is not protocol-compatible.
+- [ ] Export/import and row-count verification for existing production data.
+- [ ] Two-account live multiplayer and persistence tests.
+
+The Worker APIs preserve the existing route shapes used by the browser client. Password hashes from the existing SQLite database can be imported unchanged because the Worker uses bcryptjs for verification. Set a new private `JWT_SECRET` Worker secret; existing sessions may need to log in again after cutover.
 
 ## Data preservation rules
 
 1. Keep the existing Render service and its database untouched during migration.
 2. Export the existing SQLite database before importing any records.
-3. Import user IDs, bcrypt password hashes, display names, timestamps,
-   friendships, and messages. Do not reset passwords or recreate accounts.
-4. Verify row counts and representative account/friend/message relationships.
-5. Do not switch `online-config.js` to the Cloudflare URL until API and
-   two-account multiplayer tests pass.
-6. Keep the old service available for rollback until the new service is stable.
+3. Import user IDs, bcrypt password hashes, display names, timestamps, friendships, and messages. Do not reset passwords or recreate accounts.
+4. Import active friend codes only if still valid; otherwise users can issue fresh codes after migration.
+5. Verify row counts and representative account/friend/message relationships.
+6. Do not switch `online-config.js` to the Cloudflare URL until API and two-account multiplayer tests pass.
+7. Keep the old service available for rollback until the new service is stable.
 
-## Important compatibility work still required
+## Cloudflare setup
 
-The current browser client uses the Socket.IO protocol. A plain Worker
-WebSocket endpoint is not Socket.IO-compatible. Before production cutover,
-implement and test either a compatible Socket.IO transport or a coordinated
-client adapter for the existing events:
+1. Create a D1 database named `dice-rpg-online`.
+2. Add its real database ID to `wrangler.jsonc` as `database_id`.
+3. Create or connect the Worker named `dice-rpg-online`.
+4. Add a Worker secret named `JWT_SECRET` (use a long random value; do not commit it).
+5. Optionally set `ALLOWED_ORIGINS` to the production game origin, for example `https://dice-rpg.vercel.app`.
+6. From this directory, install dependencies and apply the initial D1 migration to the intended environment:
+   - Local test: `npm install`, then `npm run d1:local`.
+   - Remote database: `npm run d1:remote` only after confirming the D1 database ID and backup.
+7. Deploy only after the D1 binding and secret are configured.
 
-- room:create, room:join, room:sync, room:leave
-- setup:start, setup:ready
-- stage:select
-- battle:action, battle:round, battle:state
-- battle:waiting, battle:waiting:clear, battle:start
-- battle:forfeit, room:closed, room:update, stage:update
-
-The current scaffold intentionally does not implement those game commands.
-
-## Local development
-
-Install the Wrangler development dependency at the repository root, then use
-the Cloudflare dashboard or Wrangler CLI to authenticate and create resources.
-The D1 migration is in `migrations/0001_initial.sql`.
-
-Do not run production imports until a verified database export and backup exist.
+Do not run production imports until a verified database export and backup exist. Do not switch the game frontend yet: the real-time room transport is not complete.
