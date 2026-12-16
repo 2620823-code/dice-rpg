@@ -153,7 +153,7 @@ app.post('/api/me', auth, (req, res) => {
 // Friend codes, friend list, and text-only direct messages.
 function orderedPair(a, b) { return a < b ? [a, b] : [b, a]; }
 function cleanMessage(value) {
-  return String(value || '').replace(/[\\u0000-\\u001f\\u007f]/g, ' ').trim().slice(0, 1000);
+  return String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 1000);
 }
 app.post('/api/friends/code', auth, (req, res) => {
   const userId = req.auth.sub;
