@@ -65,3 +65,11 @@ Updated: 2026-12-15
 - Updated server setup notes: a disk must still be attached at `/var/data`; the current Render free plan configuration does not itself provide durable storage. Do not rely on account/friend/message persistence across restarts until that disk is attached.
 - Commits: `8027952` (server hardening), `25f9994` (Render data path), documentation follow-up.
 - Live health endpoint could not be reached from the available verification environment. Two-account signup/login, friend-code exchange, chat delivery, and restart-persistence tests remain outstanding.
+
+
+## Online response diagnostic follow-up — 2026-12-16
+- Updated `online-config.js` to intercept non-JSON or malformed-JSON responses from the configured online server and convert them into readable JSON errors for the existing login/signup client.
+- The diagnostic now reports HTTP status, response content type, and a short response preview instead of the generic "서버 응답을 읽을 수 없습니다." message.
+- Added a script-load error log for `online-fixes.js`.
+- Commits: `fd634f4`, `6138d98`.
+- This improves error visibility but does not prove the Render service is healthy or repair an incorrect Render URL/deployment. Live health, account, friend-code, and messaging tests remain blocked until the Render service endpoint can be verified.
