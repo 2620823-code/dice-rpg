@@ -82,3 +82,10 @@ Updated: 2026-12-15
 - Added `POSTGRES_MIGRATION.md` with backup, import, verification and cutover sequence.
 - Important: `server.js` still uses SQLite at this stage. The production database has not been switched. Do not deploy this preparation branch as the final migration.
 - The actual SQLite database file is not in GitHub and cannot be read from repository access. Its existence and contents on Render remain unverified. Obtain a consistent backup before attempting import or changing production storage.
+
+
+## Render storage inspection — 2026-12-16
+- User-provided Render screenshot confirms the online web service is on the Free compute instance. Render's notice explicitly states Free instances do not support persistent disks.
+- Therefore there is no attached persistent disk available to retain SQLite at `/var/data` on this service. The latest attempted deploy to commit `503fcaa` failed; the currently shown Live service remains on `762a159`.
+- This screenshot does not prove whether a SQLite file from an earlier runtime still exists elsewhere. Its presence and contents remain unknown. Do not claim old account data is recoverable until an actual backup is found and verified.
+- Next user-side step: create a Render PostgreSQL database (separate from the web service), then add its private internal connection string as `DATABASE_URL` to the web service. Do not share the connection string in chat or commit it to GitHub.
