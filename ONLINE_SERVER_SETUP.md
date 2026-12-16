@@ -9,8 +9,8 @@ The game page is static, so the online multiplayer server must run as a separate
 3. The server uses `DATA_DIR=/var/data` in production. **The current Render Free web-service plan cannot attach a persistent disk.** To keep SQLite data durable, the web service must use a paid compute plan and have a persistent disk attached with mount path `/var/data`. This changes hosting cost; do not upgrade or attach paid resources without the account owner's approval.
 4. After the disk-backed deployment is live, open `https://YOUR-SERVER/health`. The response must contain `storage.persistentDiskMounted: true` and `storage.kind: "persistent-disk"`. If it reports `false`, treat account, friend, and message data as temporary.
 5. A free Render Postgres database is not a permanent free replacement: Render documents that free Postgres instances expire after 30 days.
-4. After deployment, copy the service's HTTPS URL.
-5. Edit `online-config.js` and set `window.DICE_RPG_SERVER_URL` to that URL, then commit the change.
+6. After deployment, copy the service's HTTPS URL.
+7. Edit `online-config.js` and set `window.DICE_RPG_SERVER_URL` to that URL, then commit the change.
 8. Redeploy the static game site. Open the game and choose **온라인 친구 대전**.
 
 ## Local test
@@ -26,5 +26,6 @@ Open the game from a local static web server and set `window.DICE_RPG_SERVER_URL
 
 - The server supports accounts, 7-character room codes, a maximum of two players, synchronized character setup, and turn-by-turn action submission.
 - Room state is held in server memory. If the server restarts, active rooms close.
-- User accounts, friendships, and messages are stored in SQLite under `DATA_DIR`; the health endpoint now reports whether the configured path is an actual mounted disk. A green HTTP health response alone does not prove persistence.
+- User accounts, friendships, and messages are stored in SQLite under `DATA_DIR`; the health endpoint reports whether the configured path is an actual mounted disk. A successful HTTP health response alone does not prove persistence.
+- Persistent disks are single-instance storage and disable zero-downtime deploys. Plan for a brief interruption during redeployment.
 - This service is separate from Vercel static hosting because a conventional Vercel serverless function is not a persistent Socket.IO server.
