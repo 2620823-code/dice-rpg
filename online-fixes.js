@@ -251,8 +251,10 @@
         setStagePermission();
       });
       socket.on('battle:waiting', () => {
-        // The server targets the player who has submitted and is waiting.
-        if (waitingForPeer) setWaiting(true);
+        // The server emits this event only to the player who has NOT submitted.
+        // Do not gate it on this tab's own submission flag: the recipient is
+        // precisely the player who is still waiting to become ready.
+        setWaiting(true);
       });
       socket.on('battle:waiting:clear', () => {
         waitingForPeer = false;
