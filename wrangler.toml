@@ -1,8 +1,8 @@
-name = "dice-rpg-online"
+name = "dice-rpg-api"
 main = "cloudflare/worker.js"
 compatibility_date = "2025-09-01"
 
 [[d1_databases]]
-binding = "DICE_DB"
+binding = "DB"
 database_name = "dice-rpg-db"
 database_id = "REPLACE_WITH_EXISTING_D1_DATABASE_ID"
