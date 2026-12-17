@@ -15,7 +15,7 @@ window.DICE_RPG_API_URL = 'https://dice-rpg-api.2620823.workers.dev';
     // The legacy client still builds API URLs from SERVER_URL. Route only REST
     // requests to the D1 Worker; keep Socket.IO on Render.
     if (apiBase && requestUrl.startsWith(serverPrefix + 'api/')) {
-      requestUrl = apiBase + requestUrl.slice(serverPrefix.length);
+      requestUrl = apiBase + '/' + requestUrl.slice(serverPrefix.length).replace(/^\\/+/, '');
     }
     const response = await originalFetch(requestUrl || input, init);
     if (!requestUrl.startsWith(apiBase + '/') && !requestUrl.startsWith(serverPrefix)) return response;
