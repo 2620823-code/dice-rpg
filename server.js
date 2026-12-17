@@ -243,7 +243,7 @@ const io = new Server(server, {
   pingInterval: 25_000,
   pingTimeout: 20_000
 });
-const AUTH_API_URL = String(process.env.AUTH_API_URL || 'https://dice-rpg-api.2620823.workers.dev').replace(/\\/+$/, '');
+const AUTH_API_URL = String(process.env.AUTH_API_URL || 'https://dice-rpg-api.2620823.workers.dev').replace(/\/+$/, '');
 io.use(async (socket, next) => {
   try {
     const token = socket.handshake.auth?.token;
