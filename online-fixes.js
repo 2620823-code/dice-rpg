@@ -175,6 +175,18 @@
 
       const originalOn = socket.on.bind(socket);
       socket.on = function (eventName, listener) {
+        if (eventName === 'battle:waiting') {
+          return originalOn(eventName, function (...eventArgs) {
+            const state = window.DICE_RPG_ONLINE_STATE;
+            // A waiting notice is valid only while this client has not submitted
+            // its current readiness/action. This also protects legacy listeners.
+            if (state?.ready || state?.actionSent) {
+              setWaiting(false);
+              return;
+            }
+            return listener.apply(this, eventArgs);
+          });
+        }
         if (eventName === 'battle:state' && ++battleStateListenerCount === 2) {
           return originalOn(eventName, function (data, ...eventArgs) {
             const result = listener.call(this, data, ...eventArgs);
@@ -251,9 +263,11 @@
         setStagePermission();
       });
       socket.on('battle:waiting', () => {
-        // The server emits this event only to the player who has NOT submitted.
-        // Do not gate it on this tab's own submission flag: the recipient is
-        // precisely the player who is still waiting to become ready.
+        const state = window.DICE_RPG_ONLINE_STATE;
+        if (state?.ready || state?.actionSent) {
+          setWaiting(false);
+          return;
+        }
         setWaiting(true);
       });
       socket.on('battle:waiting:clear', () => {
