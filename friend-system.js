@@ -212,10 +212,19 @@
       updateBattleChat();
     }, 4000);
   }
-  function loadFriendsIfVisible() {
-    if ($('onlineLobbyView') && !$('onlineLobbyView').hidden && $('diceFriendPanel')) {
-      // Avoid repeated list requests; only refresh when explicitly opened or after adding a friend.
-      return;
+  let lastFriendsRefresh = 0;
+  let friendsRefreshInFlight = false;
+  async function loadFriendsIfVisible() {
+    const lobby = $('onlineLobbyView');
+    if (!lobby || lobby.hidden || !$('diceFriendPanel') || !token()) return;
+    const now = Date.now();
+    if (friendsRefreshInFlight || now - lastFriendsRefresh < 8000) return;
+    friendsRefreshInFlight = true;
+    lastFriendsRefresh = now;
+    try {
+      await loadFriends();
+    } finally {
+      friendsRefreshInFlight = false;
     }
   }
   function init() {
