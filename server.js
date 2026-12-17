@@ -21,8 +21,18 @@ if (!JWT_SECRET && NODE_ENV === 'production') {
 }
 const SECRET = JWT_SECRET || 'local-development-secret-change-before-deploy';
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || '*').split(',').map(v => v.trim()).filter(Boolean);
-const dataDir = process.env.DATA_DIR || (NODE_ENV === 'production' ? '/var/data' : path.join(__dirname, 'data'));
-fs.mkdirSync(dataDir, { recursive: true });
+let dataDir = process.env.DATA_DIR || (NODE_ENV === 'production' ? '/var/data' : path.join(__dirname, 'data'));
+try {
+  fs.mkdirSync(dataDir, { recursive: true });
+} catch (error) {
+  // Render's free instances do not provide persistent disks and may reject
+  // writes to /var/data. Keep the service bootable with temporary storage;
+  // /health explicitly reports that this storage is not persistent.
+  if (NODE_ENV !== 'production' || dataDir !== '/var/data' || !['EACCES', 'EPERM', 'EROFS'].includes(error?.code)) throw error;
+  dataDir = path.join(require('node:os').tmpdir(), 'dice-rpg-data');
+  fs.mkdirSync(dataDir, { recursive: true });
+  console.warn('Persistent storage unavailable; using temporary database directory:', dataDir);
+}
 
 const db = new Database(path.join(dataDir, 'dice-rpg.sqlite'));
 db.pragma('journal_mode = WAL');
