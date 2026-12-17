@@ -27,7 +27,7 @@
     const el = $('onlineWait');
     if (!el) return;
     const label = el.firstElementChild;
-    if (label) label.textContent = '조금만 기달려주세요';
+    if (label) label.textContent = '조금만 기다려주세요';
     el.hidden = !show;
   }
 
