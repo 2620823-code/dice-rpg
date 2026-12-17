@@ -362,12 +362,8 @@ io.on('connection', socket => {
     if (!validCharacter(data?.character)) return ack(callback, { ok: false, error: '캐릭터 정보가 올바르지 않습니다.' });
     room.ready.set(socket.user.sub, { character: data.character });
     ack(callback, { ok: true });
-    // Show the waiting indicator only to the player who is already ready.
-    if (room.ready.size === 1) {
-      const waitingPlayer = room.players.find(player => player.socketId !== socket.id);
-      const waitingSocket = waitingPlayer && io.sockets.sockets.get(waitingPlayer.socketId);
-      waitingSocket?.emit('battle:waiting');
-    }
+    // The player who has submitted readiness is the one waiting for the opponent.
+    if (room.ready.size === 1) socket.emit('battle:waiting');
     if (room.ready.size === 2) {
       io.to(room.code).emit('battle:waiting:clear');
       const host = room.players.find(player => player.userId === room.hostId);
@@ -410,12 +406,9 @@ io.on('connection', socket => {
     }
     room.actions.set(socket.user.sub, { key, name, cost });
     ack(callback, { ok: true });
-    if (room.actions.size === 1) {
-      const waitingPlayer = room.players.find(player => player.socketId !== socket.id);
-      const waitingSocket = waitingPlayer && io.sockets.sockets.get(waitingPlayer.socketId);
-      waitingSocket?.emit('battle:waiting');
-    }
+    if (room.actions.size === 1) socket.emit('battle:waiting');
     if (room.actions.size === 2) {
+      io.to(room.code).emit('battle:waiting:clear');
       const host = room.players.find(player => player.userId === room.hostId);
       const hostSocket = host && io.sockets.sockets.get(host.socketId);
       const actions = {
