@@ -9,7 +9,7 @@ function json(data, status = 200) {
 function b64url(bytes) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 function decodeB64url(value) {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -40,7 +40,7 @@ async function verifyToken(token, secret) {
 }
 function orderedPair(a, b) { return a < b ? [a, b] : [b, a]; }
 function cleanMessage(value) {
-  return String(value || "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").trim().slice(0, 1000);
+  return String(value || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 1000);
 }
 function makeCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(7));
@@ -48,7 +48,7 @@ function makeCode() {
 }
 async function auth(request, env) {
   const header = request.headers.get("authorization") || "";
-  const token = header.replace(/^Bearer\\s+/i, "");
+  const token = header.replace(/^Bearer\s+/i, "");
   if (!env.JWT_SECRET) throw new Error("JWT_SECRET binding is missing");
   return verifyToken(token, env.JWT_SECRET);
 }
@@ -127,7 +127,7 @@ async function handle(request, env) {
     `).bind(identity.sub, identity.sub, identity.sub).all();
     return json({ friends: result.results || [] });
   }
-  const messagesMatch = path.match(/^\\/api\\/friends\\/([^/]+)\\/messages$/);
+  const messagesMatch = path.match(/^\/api\/friends\/([^/]+)\/messages$/);
   if (messagesMatch) {
     const friendId = decodeURIComponent(messagesMatch[1]);
     const [low, high] = orderedPair(identity.sub, friendId);
