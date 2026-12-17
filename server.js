@@ -388,11 +388,12 @@ io.on('connection', socket => {
     const room = rooms.get(socketRoom.get(socket.id));
     const stage = String(data?.stage || '');
     const allowedStages = new Set(['castle', 'desert', 'forest', 'coast']);
-    if (!room || room.status !== 'setup') return ack(callback, { ok: false, error: '전장 선택 단계가 아닙니다.' });
+    if (!room || !['lobby', 'setup'].includes(room.status)) return ack(callback, { ok: false, error: '전장 선택 단계가 아닙니다.' });
     if (!room.players.some(player => player.socketId === socket.id)) return ack(callback, { ok: false, error: '방 참가자만 전장을 선택할 수 있습니다.' });
     if (room.hostId !== socket.user.sub) return ack(callback, { ok: false, error: '방장만 전장을 선택할 수 있습니다.' });
     if (!allowedStages.has(stage)) return ack(callback, { ok: false, error: '전장 정보가 올바르지 않습니다.' });
     room.stage = stage;
+    publishRoom(room);
     io.to(room.code).emit('stage:update', { stage });
     ack(callback, { ok: true, stage });
   });
