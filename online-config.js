@@ -8,7 +8,7 @@ window.DICE_RPG_API_URL = 'https://dice-rpg-api.2620823.workers.dev';
   const originalFetch = window.fetch.bind(window);
   const serverPrefix = window.DICE_RPG_SERVER_URL.replace(/\/+$/, '') + '/';
 
-  const apiBase = String(window.DICE_RPG_API_URL || '').replace(/\\/+$/, '');
+  const apiBase = String(window.DICE_RPG_API_URL || '').replace(/\/+$/, '');
   window.fetch = async (input, init) => {
     let requestUrl = '';
     try { requestUrl = typeof input === 'string' ? input : input.url; } catch (_) {}
