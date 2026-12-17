@@ -15,7 +15,7 @@
         ...(options.body ? {body: JSON.stringify(options.body)} : {})
       });
     } catch (error) {
-      throw new Error('온라인 서버에 연결할 수 없습니다. 서버 주소와 Render 서비스 상태를 확인해 주세요. (' + (error?.message || '네트워크 오류') + ')');
+      throw new Error('온라인 서버에 연결할 수 없습니다. 서버 주소와 Cloudflare API 서버 상태를 확인해 주세요. (' + (error?.message || '네트워크 오류') + ')');
     }
     const contentType = response.headers.get('content-type') || '';
     const raw = await response.text();
@@ -25,7 +25,7 @@
     }
     if (!data || typeof data !== 'object') {
       const preview = raw.replace(/\\s+/g, ' ').trim().slice(0, 140);
-      throw new Error('서버가 JSON이 아닌 응답을 반환했습니다. HTTP ' + response.status + ', Content-Type: ' + (contentType || '없음') + (preview ? ', 응답: ' + preview : '') + '. Render 서버 로그를 확인해 주세요.');
+      throw new Error('서버가 JSON이 아닌 응답을 반환했습니다. HTTP ' + response.status + ', Content-Type: ' + (contentType || '없음') + (preview ? ', 응답: ' + preview : '') + '. Cloudflare API 서버 로그를 확인해 주세요.');
     }
     if (!response.ok) throw new Error(data.error || ('서버 요청 실패 (HTTP ' + response.status + ')'));
     return data;
