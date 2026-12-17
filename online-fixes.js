@@ -177,6 +177,8 @@
       socket.emit = function (eventName, ...eventArgs) {
         if (eventName === 'setup:ready' || eventName === 'battle:action') {
           waitingForPeer = true;
+          // Submitting means this player is ready; clear any stale waiting overlay immediately.
+          setWaiting(false);
           // The server notifies only the peer who has not submitted yet.
           // Never show the waiting overlay on the player who just submitted.
           const last = eventArgs[eventArgs.length - 1];
@@ -233,7 +235,9 @@
         setStagePermission();
       });
       socket.on('battle:waiting', () => {
-        setWaiting(true);
+        // The server targets the player who has NOT submitted. If this tab has
+        // already submitted, ignore delayed/duplicate waiting notifications.
+        if (!waitingForPeer) setWaiting(true);
       });
       socket.on('battle:waiting:clear', () => {
         waitingForPeer = false;
