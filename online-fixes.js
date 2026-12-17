@@ -180,7 +180,8 @@
             const state = window.DICE_RPG_ONLINE_STATE;
             // A waiting notice is valid only while this client has not submitted
             // its current readiness/action. This also protects legacy listeners.
-            if (state?.ready || state?.actionSent) {
+            const inBattle = window.__diceOnlineBattleStarted === true;
+            if ((!inBattle && state?.ready) || (inBattle && state?.actionSent)) {
               setWaiting(false);
               return;
             }
@@ -264,7 +265,8 @@
       });
       socket.on('battle:waiting', () => {
         const state = window.DICE_RPG_ONLINE_STATE;
-        if (state?.ready || state?.actionSent) {
+        const inBattle = window.__diceOnlineBattleStarted === true;
+        if ((!inBattle && state?.ready) || (inBattle && state?.actionSent)) {
           setWaiting(false);
           return;
         }
