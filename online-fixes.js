@@ -235,9 +235,8 @@
         setStagePermission();
       });
       socket.on('battle:waiting', () => {
-        // The server targets the player who has NOT submitted. If this tab has
-        // already submitted, ignore delayed/duplicate waiting notifications.
-        if (!waitingForPeer) setWaiting(true);
+        // The server targets the player who HAS submitted and is waiting.
+        if (waitingForPeer) setWaiting(true);
       });
       socket.on('battle:waiting:clear', () => {
         waitingForPeer = false;
