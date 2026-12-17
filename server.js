@@ -243,17 +243,32 @@ const io = new Server(server, {
   pingInterval: 25_000,
   pingTimeout: 20_000
 });
-io.use((socket, next) => {
+const AUTH_API_URL = String(process.env.AUTH_API_URL || 'https://dice-rpg-api.2620823.workers.dev').replace(/\\/+$/, '');
+io.use(async (socket, next) => {
   try {
     const token = socket.handshake.auth?.token;
     if (!token) return next(new Error('로그인이 필요합니다.'));
-    socket.user = jwt.verify(token, SECRET);
-    const user = findUser.get(socket.user.sub);
-    if (!user) return next(new Error('계정을 찾을 수 없습니다.'));
-    socket.user.displayName = user.display_name;
+    // Accounts and tokens are owned by Cloudflare D1/Worker. Validate the
+    // token there so the ephemeral Render SQLite database is not an identity
+    // dependency for multiplayer sessions.
+    const response = await fetch(AUTH_API_URL + '/api/me', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: '{}'
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.user?.id) {
+      return next(new Error(payload.error || '로그인 정보가 유효하지 않습니다. 다시 로그인해 주세요.'));
+    }
+    socket.user = {
+      sub: payload.user.id,
+      name: payload.user.name,
+      displayName: payload.user.name
+    };
     next();
-  } catch {
-    next(new Error('로그인 정보가 만료되었습니다. 다시 로그인해 주세요.'));
+  } catch (error) {
+    console.error('Socket authentication failed:', error);
+    next(new Error('계정 인증 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.'));
   }
 });
 
