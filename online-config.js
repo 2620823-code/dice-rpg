@@ -1,28 +1,40 @@
-// Socket.IO stays on Render; account, friend and chat data use Cloudflare D1.
+// Cloudflare Worker handles account, friend and chat REST APIs.
+// Socket.IO transport remains on the separately hosted multiplayer server.
 window.DICE_RPG_SERVER_URL = 'https://dice-rpg-online.onrender.com';
 window.DICE_RPG_API_URL = 'https://dice-rpg-api.2620823.workers.dev';
 
-// Normalize non-JSON responses from the online API so the legacy auth client
-// can display the actual HTTP status and a short server response preview.
 (() => {
   const originalFetch = window.fetch.bind(window);
-  const serverPrefix = window.DICE_RPG_SERVER_URL.replace(/\/+$/, '') + '/';
+  const serverOrigin = new URL(window.DICE_RPG_SERVER_URL).origin;
+  const apiBase = new URL(window.DICE_RPG_API_URL);
 
-  const apiBase = String(window.DICE_RPG_API_URL || '').replace(/\/+$/, '');
+  // The legacy auth controller still builds /api/* requests from SERVER_URL.
+  // Rewrite those requests using URL pathname resolution, never string
+  // concatenation, so /api/signup cannot become ...workers.devapi/signup.
   window.fetch = async (input, init) => {
     let requestUrl = '';
-    try { requestUrl = typeof input === 'string' ? input : input.url; } catch (_) {}
-    // The legacy client still builds API URLs from SERVER_URL. Route only REST
-    // requests to the D1 Worker; keep Socket.IO on Render.
-    if (apiBase && requestUrl.startsWith(serverPrefix + 'api/')) {
-      requestUrl = apiBase + '/' + requestUrl.slice(serverPrefix.length).replace(/^\\/+/, '');
-    }
-    const response = await originalFetch(requestUrl || input, init);
-    if (!requestUrl.startsWith(apiBase + '/') && !requestUrl.startsWith(serverPrefix)) return response;
+    try {
+      requestUrl = typeof input === 'string' ? input : input.url;
+    } catch (_) {}
+
+    let targetUrl = requestUrl;
+    try {
+      const parsed = new URL(requestUrl, window.location.href);
+      if (parsed.origin === serverOrigin && parsed.pathname.startsWith('/api/')) {
+        const workerUrl = new URL(parsed.pathname + parsed.search, apiBase);
+        targetUrl = workerUrl.toString();
+      }
+    } catch (_) {}
+
+    const response = await originalFetch(targetUrl || input, init);
+    const isApiRequest = (() => {
+      try { return new URL(targetUrl, window.location.href).origin === apiBase.origin; }
+      catch (_) { return false; }
+    })();
+    if (!isApiRequest) return response;
 
     const contentType = response.headers.get('content-type') || '';
     const body = await response.clone().text().catch(() => '');
-
     if (contentType.toLowerCase().includes('application/json')) {
       try {
         const parsed = JSON.parse(body);
@@ -30,12 +42,11 @@ window.DICE_RPG_API_URL = 'https://dice-rpg-api.2620823.workers.dev';
       } catch (_) {}
     }
 
-    const preview = body.replace(/\s+/g, ' ').trim().slice(0, 180);
-    const error = '온라인 서버가 JSON이 아닌 응답을 반환했습니다. HTTP ' +
+    const preview = body.replace(/\\s+/g, ' ').trim().slice(0, 180);
+    const error = 'Cloudflare API가 JSON이 아닌 응답을 반환했습니다. HTTP ' +
       response.status + ', Content-Type: ' + (contentType || '없음') +
       (preview ? ', 응답: ' + preview : '') +
-      '. API Worker 또는 Socket.IO 서버 배포 상태를 확인해 주세요.';
-
+      '. Worker의 /api 경로와 배포 상태를 확인해 주세요.';
     return new Response(JSON.stringify({ error }), {
       status: response.ok ? 502 : response.status,
       statusText: response.ok ? 'Bad Gateway' : response.statusText,
@@ -44,7 +55,7 @@ window.DICE_RPG_API_URL = 'https://dice-rpg-api.2620823.workers.dev';
   };
 })();
 
-// Load online multiplayer fixes, then friend UI after the page scripts initialize.
+// Load multiplayer fixes and friend UI after the page scripts initialize.
 document.addEventListener('DOMContentLoaded', () => {
   const fixes = document.createElement('script');
   fixes.src = './online-fixes.js';
