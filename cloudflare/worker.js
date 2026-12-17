@@ -53,12 +53,12 @@ async function auth(request, env) {
   return verifyToken(token, env.JWT_SECRET);
 }
 async function handle(request, env) {
-  if (!env.DICE_DB) return json({ error: "D1 binding DICE_DB is not configured." }, 503);
+  if (!env.DB) return json({ error: "D1 binding DB is not configured." }, 503);
   if (!env.JWT_SECRET) return json({ error: "JWT_SECRET is not configured." }, 503);
   const url = new URL(request.url), path = url.pathname;
   if (request.method === "GET" && path === "/health") {
     try {
-      await env.DICE_DB.prepare("SELECT 1").first();
+      await env.DB.prepare("SELECT 1").first();
       return json({ ok: true, service: "dice-rpg-cloudflare", database: "ok", storage: "cloudflare-d1" });
     } catch { return json({ ok: false, database: "error" }, 503); }
   }
@@ -70,10 +70,10 @@ async function handle(request, env) {
     if (!/^[a-z0-9_]{3,24}$/.test(id)) return json({ error: "아이디는 영문 소문자, 숫자, 밑줄로 3~24자여야 합니다." }, 400);
     if (password.length < 6 || password.length > 128) return json({ error: "비밀번호는 6~128자로 입력해 주세요." }, 400);
     if (!name || name.length > 24) return json({ error: "이름은 1~24자로 입력해 주세요." }, 400);
-    const existing = await env.DICE_DB.prepare("SELECT id FROM users WHERE id = ?").bind(id).first();
+    const existing = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(id).first();
     if (existing) return json({ error: "이미 사용 중인 아이디입니다." }, 409);
     const hash = await bcrypt.hash(password, 12);
-    await env.DICE_DB.prepare("INSERT INTO users (id, password_hash, display_name) VALUES (?, ?, ?)").bind(id, hash, name).run();
+    await env.DB.prepare("INSERT INTO users (id, password_hash, display_name) VALUES (?, ?, ?)").bind(id, hash, name).run();
     const user = { id, display_name: name };
     return json({ token: await signToken(user, env.JWT_SECRET), user: { id, name } }, 201);
   }
@@ -81,7 +81,7 @@ async function handle(request, env) {
     const body = await request.json().catch(() => ({}));
     const id = String(body.id || "").trim().toLowerCase();
     const password = String(body.password || "");
-    const user = await env.DICE_DB.prepare("SELECT id, password_hash, display_name FROM users WHERE id = ?").bind(id).first();
+    const user = await env.DB.prepare("SELECT id, password_hash, display_name FROM users WHERE id = ?").bind(id).first();
     if (!user || !(await bcrypt.compare(password, user.password_hash))) return json({ error: "아이디 또는 비밀번호가 올바르지 않습니다." }, 401);
     return json({ token: await signToken(user, env.JWT_SECRET), user: { id: user.id, name: user.display_name } });
   }
@@ -89,38 +89,38 @@ async function handle(request, env) {
   const identity = await auth(request, env);
   if (!identity) return json({ error: "로그인이 필요합니다. 다시 로그인해 주세요." }, 401);
   if (request.method === "POST" && path === "/api/me") {
-    const user = await env.DICE_DB.prepare("SELECT id, display_name FROM users WHERE id = ?").bind(identity.sub).first();
+    const user = await env.DB.prepare("SELECT id, display_name FROM users WHERE id = ?").bind(identity.sub).first();
     if (!user) return json({ error: "계정을 찾을 수 없습니다." }, 401);
     return json({ user: { id: user.id, name: user.display_name } });
   }
   if (request.method === "POST" && path === "/api/friends/code") {
     const now = Date.now();
-    await env.DICE_DB.prepare("DELETE FROM friend_codes WHERE expires_at < ? OR user_id = ?").bind(now, identity.sub).run();
+    await env.DB.prepare("DELETE FROM friend_codes WHERE expires_at < ? OR user_id = ?").bind(now, identity.sub).run();
     let code = makeCode();
-    for (let i = 0; i < 4 && await env.DICE_DB.prepare("SELECT 1 FROM friend_codes WHERE code = ?").bind(code).first(); i++) code = makeCode();
+    for (let i = 0; i < 4 && await env.DB.prepare("SELECT 1 FROM friend_codes WHERE code = ?").bind(code).first(); i++) code = makeCode();
     const expiresAt = now + 15 * 60 * 1000;
-    await env.DICE_DB.prepare("INSERT INTO friend_codes (code, user_id, expires_at) VALUES (?, ?, ?)").bind(code, identity.sub, expiresAt).run();
+    await env.DB.prepare("INSERT INTO friend_codes (code, user_id, expires_at) VALUES (?, ?, ?)").bind(code, identity.sub, expiresAt).run();
     return json({ code, expiresAt });
   }
   if (request.method === "POST" && path === "/api/friends/add") {
     const body = await request.json().catch(() => ({}));
     const code = String(body.code || "").trim().toUpperCase();
     if (!/^[A-Z0-9]{7}$/.test(code)) return json({ error: "친구 코드 7자리를 확인해 주세요." }, 400);
-    const invite = await env.DICE_DB.prepare("SELECT user_id, expires_at FROM friend_codes WHERE code = ?").bind(code).first();
+    const invite = await env.DB.prepare("SELECT user_id, expires_at FROM friend_codes WHERE code = ?").bind(code).first();
     if (!invite || invite.expires_at < Date.now()) return json({ error: "유효하지 않거나 만료된 친구 코드입니다." }, 404);
     if (invite.user_id === identity.sub) return json({ error: "자기 자신은 친구로 추가할 수 없습니다." }, 400);
     const [low, high] = orderedPair(identity.sub, invite.user_id);
     try {
-      await env.DICE_DB.prepare("INSERT INTO friendships (user_low, user_high) VALUES (?, ?)").bind(low, high).run();
+      await env.DB.prepare("INSERT INTO friendships (user_low, user_high) VALUES (?, ?)").bind(low, high).run();
     } catch (error) {
       if (!String(error.message).includes("UNIQUE")) throw error;
     }
-    await env.DICE_DB.prepare("DELETE FROM friend_codes WHERE code = ?").bind(code).run();
-    const friend = await env.DICE_DB.prepare("SELECT id, display_name FROM users WHERE id = ?").bind(invite.user_id).first();
+    await env.DB.prepare("DELETE FROM friend_codes WHERE code = ?").bind(code).run();
+    const friend = await env.DB.prepare("SELECT id, display_name FROM users WHERE id = ?").bind(invite.user_id).first();
     return json({ ok: true, friend: { id: friend.id, name: friend.display_name } });
   }
   if (request.method === "GET" && path === "/api/friends") {
-    const result = await env.DICE_DB.prepare(`
+    const result = await env.DB.prepare(`
       SELECT u.id, u.display_name AS name, f.created_at
       FROM friendships f JOIN users u ON u.id = CASE WHEN f.user_low = ? THEN f.user_high ELSE f.user_low END
       WHERE f.user_low = ? OR f.user_high = ? ORDER BY u.display_name COLLATE NOCASE
@@ -131,11 +131,11 @@ async function handle(request, env) {
   if (messagesMatch) {
     const friendId = decodeURIComponent(messagesMatch[1]);
     const [low, high] = orderedPair(identity.sub, friendId);
-    const friendship = await env.DICE_DB.prepare("SELECT 1 FROM friendships WHERE user_low = ? AND user_high = ?").bind(low, high).first();
+    const friendship = await env.DB.prepare("SELECT 1 FROM friendships WHERE user_low = ? AND user_high = ?").bind(low, high).first();
     if (!friendship) return json({ error: "친구만 대화할 수 있습니다." }, 403);
     if (request.method === "GET") {
       const after = Math.max(0, Number(url.searchParams.get("after")) || 0);
-      const result = await env.DICE_DB.prepare(`
+      const result = await env.DB.prepare(`
         SELECT id, sender_id AS senderId, body, created_at AS createdAt FROM friend_messages
         WHERE user_low = ? AND user_high = ? AND id > ? ORDER BY id ASC LIMIT 100
       `).bind(low, high, after).all();
@@ -145,8 +145,8 @@ async function handle(request, env) {
       const body = await request.json().catch(() => ({}));
       const message = cleanMessage(body.body);
       if (!message) return json({ error: "메시지를 입력해 주세요." }, 400);
-      const inserted = await env.DICE_DB.prepare("INSERT INTO friend_messages (user_low, user_high, sender_id, body) VALUES (?, ?, ?, ?)").bind(low, high, identity.sub, message).run();
-      const saved = await env.DICE_DB.prepare("SELECT id, sender_id AS senderId, body, created_at AS createdAt FROM friend_messages WHERE id = ?").bind(inserted.meta.last_row_id).first();
+      const inserted = await env.DB.prepare("INSERT INTO friend_messages (user_low, user_high, sender_id, body) VALUES (?, ?, ?, ?)").bind(low, high, identity.sub, message).run();
+      const saved = await env.DB.prepare("SELECT id, sender_id AS senderId, body, created_at AS createdAt FROM friend_messages WHERE id = ?").bind(inserted.meta.last_row_id).first();
       return json({ message: saved }, 201);
     }
   }
