@@ -308,7 +308,7 @@
           || (typeof active !== 'undefined' && active);
         window.__diceOnlineBattleStarted = false;
         if (!inBattle) return;
-        const returnHome = window.confirm('상대가 나갔습니다,메인화면으로 이동하시겠습니까?');
+        const returnHome = window.confirm('상대가 나갔습니다, 메인화면으로 이동하시겠습니까?');
         if (returnHome) {
           $('reset')?.click();
           if ($('onlineOverlay')) $('onlineOverlay').hidden = true;
