@@ -59,6 +59,22 @@
     };
   }
 
+  // Forward host battlefield changes to the room server. The server then
+  // broadcasts stage:update, which applyStage() handles above.
+  document.addEventListener('click', event => {
+    const card = event.target?.closest?.('.stage-card');
+    if (!card) return;
+    const state = window.DICE_RPG_ONLINE_STATE;
+    if (!state?.room || !state.isHost || !state.socket?.connected) return;
+    const stage = card.dataset.stage;
+    if (validStages.has(stage)) state.socket.emit('stage:select', { stage }, result => {
+      if (!result?.ok) {
+        const status = $('status');
+        if (status) status.textContent = result?.error || '전장 선택을 동기화하지 못했습니다.';
+      }
+    });
+  }, true);
+
   // The online controller owns room/host state. Do not infer the host from
   // Socket.IO internals: its auth object can differ across client versions.
   function setStagePermission() {
@@ -235,9 +251,8 @@
         setStagePermission();
       });
       socket.on('battle:waiting', () => {
-        // The server targets the player who has NOT submitted. If this tab has
-        // already submitted, ignore delayed/duplicate waiting notifications.
-        if (!waitingForPeer) setWaiting(true);
+        // The server targets the player who has submitted and is waiting.
+        if (waitingForPeer) setWaiting(true);
       });
       socket.on('battle:waiting:clear', () => {
         waitingForPeer = false;
