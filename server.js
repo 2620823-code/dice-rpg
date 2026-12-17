@@ -21,8 +21,21 @@ if (!JWT_SECRET && NODE_ENV === 'production') {
 }
 const SECRET = JWT_SECRET || 'local-development-secret-change-before-deploy';
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || '*').split(',').map(v => v.trim()).filter(Boolean);
-const dataDir = process.env.DATA_DIR || (NODE_ENV === 'production' ? '/var/data' : path.join(__dirname, 'data'));
-fs.mkdirSync(dataDir, { recursive: true });
+let dataDir = process.env.DATA_DIR || (NODE_ENV === 'production' ? '/var/data' : path.join(__dirname, 'data'));
+try {
+  fs.mkdirSync(dataDir, { recursive: true });
+} catch (error) {
+  // Render Free has no persistent disk mounted at /var/data. Fall back to the
+  // app's writable data directory so the service can start; storage remains
+  // ephemeral unless a persistent volume or external database is configured.
+  if (dataDir === '/var/data' || process.env.DATA_DIR === '/var/data') {
+    dataDir = path.join(__dirname, 'data');
+    fs.mkdirSync(dataDir, { recursive: true });
+    console.warn('Persistent storage is unavailable; using ephemeral app data directory:', dataDir);
+  } else {
+    throw error;
+  }
+}
 
 const db = new Database(path.join(dataDir, 'dice-rpg.sqlite'));
 db.pragma('journal_mode = WAL');
