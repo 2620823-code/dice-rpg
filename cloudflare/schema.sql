@@ -1,7 +1,5 @@
 -- Cloudflare D1 schema for DICE RPG accounts and friend messaging.
 -- Existing bcrypt password hashes can be copied without re-hashing.
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   password_hash TEXT NOT NULL,
