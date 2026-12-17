@@ -81,3 +81,14 @@ Updated: 2026-12-15
 - Current Render blueprint is still `plan: free` with `DATA_DIR=/var/data`. The earlier `EACCES` failure and lack of a persistent disk mean this configuration cannot be treated as durable storage. Do not reset/recreate the service or database.
 - Cloudflare D1 was previously created but reported empty. No verified export of the existing SQLite accounts/friends/messages or completed migration has been confirmed. Do not point production at the empty D1 database.
 - Live Render requests could not be independently checked from this environment. Remaining release gates: verify the exact Render service/deploy commit; resolve the live 404; preserve/export any existing SQLite data before storage migration; then test signup/login, friend-code exchange, friend list, two-way chat, and two-account Socket.IO battle.
+
+
+## Cloudflare D1 foundation — 2026-12-17
+- Created branch `cloudflare-d1-foundation` from `main`; production branch and Render client URL remain unchanged.
+- Added `cloudflare/schema.sql` for users, friend codes, friendships, and direct messages.
+- Added `cloudflare/worker.js` implementing compatible REST routes for signup, login, current user, friend codes, friend list, and text messages. JWTs use HS256 and bcrypt password hashes remain compatible with the existing Node server.
+- Added `scripts/export_sqlite_to_d1.py` to take a consistent SQLite backup snapshot and export rows to D1-importable SQL without changing password hashes or message IDs.
+- Added `wrangler.toml` as a D1 binding template and `CLOUDFLARE_MIGRATION.md` with safe setup and import steps.
+- No production cutover or D1 import has occurred. The D1 database ID and Worker secrets must be supplied/configured in Cloudflare.
+- Existing SQLite recovery remains unverified. The Render startup log only proves that the current service cannot create `/var/data`; it does not establish whether an earlier database backup exists.
+- Socket.IO multiplayer has not yet been ported to Durable Objects/WebSockets. Do not switch `online-config.js` to the Worker until that adapter is complete and tested.
