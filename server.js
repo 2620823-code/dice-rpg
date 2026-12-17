@@ -370,6 +370,18 @@ io.on('connection', socket => {
     if (!room || room.status !== 'setup') return ack(callback, { ok: false, error: '캐릭터 준비 단계가 아닙니다.' });
     if (!room.players.some(player => player.socketId === socket.id)) return ack(callback, { ok: false, error: '방 참가자만 준비할 수 있습니다.' });
     if (!validCharacter(data?.character)) return ack(callback, { ok: false, error: '캐릭터 정보가 올바르지 않습니다.' });
+    // Include the host's selected battlefield in the readiness packet as a
+    // second synchronization path, so the final battle state cannot fall back
+    // to a stale stage if a browser-side stage:update listener was missed.
+    if (socket.user.sub === room.hostId && data.stage !== undefined) {
+      const requestedStage = String(data.stage || '');
+      if (!new Set(['castle', 'desert', 'forest', 'coast']).has(requestedStage)) {
+        return ack(callback, { ok: false, error: '전장 정보가 올바르지 않습니다.' });
+      }
+      room.stage = requestedStage;
+      io.to(room.code).emit('stage:update', { stage: room.stage });
+      publishRoom(room);
+    }
     room.ready.set(socket.user.sub, { character: data.character });
     ack(callback, { ok: true });
     // Only the player who has not submitted readiness sees the waiting notice.
@@ -401,6 +413,7 @@ io.on('connection', socket => {
     if (!room || !['lobby', 'setup'].includes(room.status)) return ack(callback, { ok: false, error: '전장 선택 단계가 아닙니다.' });
     if (!room.players.some(player => player.socketId === socket.id)) return ack(callback, { ok: false, error: '방 참가자만 전장을 선택할 수 있습니다.' });
     if (room.hostId !== socket.user.sub) return ack(callback, { ok: false, error: '방장만 전장을 선택할 수 있습니다.' });
+    if (room.ready.has(room.hostId)) return ack(callback, { ok: false, error: '방장이 준비를 완료한 뒤에는 전장을 변경할 수 없습니다.' });
     if (!allowedStages.has(stage)) return ack(callback, { ok: false, error: '전장 정보가 올바르지 않습니다.' });
     room.stage = stage;
     publishRoom(room);
