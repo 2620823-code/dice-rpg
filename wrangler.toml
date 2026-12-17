@@ -5,4 +5,4 @@ compatibility_date = "2025-09-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "dice-rpg-db"
-database_id = "REPLACE_WITH_EXISTING_D1_DATABASE_ID"
+database_id = "00000008-00000000-00005144-5fbc674e03527636ee3217f50640fe7b"
