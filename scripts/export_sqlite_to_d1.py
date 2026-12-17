@@ -40,8 +40,6 @@ def main():
     ]
     lines = [
         "-- DICE RPG SQLite export. Review counts before importing.",
-        "PRAGMA foreign_keys=OFF;",
-        "BEGIN TRANSACTION;",
     ]
     for table, columns, _key in tables:
         names = [part.strip() for part in columns.split(",")]
@@ -53,7 +51,7 @@ def main():
         for row in rows:
             values = ",".join(sql_value(value) for value in row)
             lines.append(f"INSERT INTO {table} ({columns}) VALUES ({values});")
-    lines += ["COMMIT;", "PRAGMA foreign_keys=ON;", ""]
+    lines += [""]
     output.write_text("\n".join(lines), encoding="utf-8")
     for table, _columns, _key in tables:
         try:
