@@ -2,7 +2,8 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  // Friend/account REST requests go directly to Cloudflare D1. Render is only the Socket.IO transport.\n  const apiServer = String(window.DICE_RPG_API_URL || window.DICE_RPG_SERVER_URL || '').replace(/\/+$/, '');
+  // Friend/account REST requests go directly to Cloudflare D1. Render is only the Socket.IO transport.
+  const apiServer = String(window.DICE_RPG_API_URL || window.DICE_RPG_SERVER_URL || '').replace(/\/+$/, '');
   const state = { friends: [], selectedFriend: null, lastMessageId: 0, pollTimer: null, code: '' };
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const token = () => localStorage.getItem('diceRpgOnlineToken') || '';
