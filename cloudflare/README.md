@@ -32,7 +32,7 @@ The \`users.password_hash\` column is retained for compatibility with the existi
 - \`GET /api/friends/:friendId/messages?after=ID\`: return up to 100 messages after an ID.
 - \`POST /api/friends/:friendId/messages\`: persist a text message (maximum 1,000 characters).
 
-Messages are persisted in D1. The browser client retrieves messages while a chat is open every two seconds; this is near-real-time polling, not a WebSocket push channel.
+Messages are persisted in D1. The browser client retrieves messages every two seconds while the chat drawer is open; this is near-real-time polling, not a WebSocket push channel. Polling pauses while the drawer is collapsed.
 
 ## Separation guarantee
 
