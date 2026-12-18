@@ -238,7 +238,8 @@ export default {
           service: 'dice-rpg-api',
           runtime: 'cloudflare-workers',
           database: 'connected',
-          accountAuth: 'local-jwt-verification'
+          accountAuth: 'local-jwt-verification',
+          jwtSecretConfigured: Boolean(env.JWT_SECRET)
         }, 200);
       }
 
