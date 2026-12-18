@@ -1,6 +1,6 @@
 # DICE RPG Project Status
 
-Updated: 2026-12-15
+Updated: 2026-12-18
 
 ## Active source
 - Repository: 2620823-code/dice-rpg
@@ -81,3 +81,14 @@ Updated: 2026-12-15
 - Current Render blueprint is still `plan: free` with `DATA_DIR=/var/data`. The earlier `EACCES` failure and lack of a persistent disk mean this configuration cannot be treated as durable storage. Do not reset/recreate the service or database.
 - Cloudflare D1 was previously created but reported empty. No verified export of the existing SQLite accounts/friends/messages or completed migration has been confirmed. Do not point production at the empty D1 database.
 - Live Render requests could not be independently checked from this environment. Remaining release gates: verify the exact Render service/deploy commit; resolve the live 404; preserve/export any existing SQLite data before storage migration; then test signup/login, friend-code exchange, friend list, two-way chat, and two-account Socket.IO battle.
+
+
+## Cloudflare friend system integration and verification — 2026-12-18
+- Kept Render as the owner of signup, login, account tokens, and Socket.IO multiplayer. Updated `online-config.js` so only legacy `/api/friends` requests are redirected to Cloudflare; account endpoints remain direct to Render.
+- Updated the Socket.IO handshake to verify Render-issued JWTs locally against the Render account table. This removes an unnecessary Worker-to-Render validation round trip while preserving Render as the account authority and leaving room/battle events unchanged.
+- Updated `friend-system.js`: message refresh is every 2 seconds while the chat drawer is open, refreshes immediately when reopened, and pauses while collapsed.
+- Added the Cloudflare Worker source, D1 migration, deployment notes, Wrangler template, and a root `wrangler.toml` configured for the existing `dice-rpg-api` Worker and `dice-rpg-db` database using binding `DB`. No replacement D1 database was created and no rows were dropped.
+- Added GitHub Actions checks for Worker/client/server JavaScript syntax, D1 schema constraints and message persistence, and confirmation that account APIs remain on Render. Run `50193281442` passed on `c306e34`; run `50193354276` passed on `b32d4ee`. The latest README-only commit also triggered run `50193450635`, which was still running at the time of this update.
+- Vercel production deployment `dpl_B3evpz7m3PBecBJKRjcf2DNV7TJH` reached READY for commit `79431a0120041ba15b88202e8e94cb61f3f8391a`.
+- **External release checks still outstanding:** this environment has no connected Cloudflare or Render management session, and direct requests to the Worker and Render endpoints were unavailable. Therefore the current Worker deployment/binding, Render deploy/health/storage status, and real two-account signup/login, friend-code exchange, friend-list symmetry, two-way chat delivery, and two-account Socket.IO battle have not been independently verified here. Do not mark the online feature fully live until these checks pass.
+- Render's current free-service configuration may use ephemeral storage when no persistent disk is mounted. Account records remain Render-owned by design; verify the actual `/health` storage report and do not assume account persistence across restarts.
