@@ -14,10 +14,10 @@ The repository-root \`wrangler.toml\` is required before the first successful de
 
 ## Required runtime configuration
 
-1. D1 binding: variable name \`DB\`, database \`dice-rpg-db\`.
-2. Optional variable: \`RENDER_AUTH_URL=https://dice-rpg-online.onrender.com\`. The Worker uses this Render origin by default; set it only if the Render service URL changes.
-3. No JWT secret is required in Cloudflare. Account passwords and tokens remain on Render. The Worker validates users by forwarding the existing bearer token to Render's \`POST /api/me\`.
-4. Keep \`server.js\`, \`render.yaml\`, and the Socket.IO battle event handlers unchanged.
+1. D1 binding: variable name `DB`, database `dice-rpg-db`.
+2. Required Worker secret: `JWT_SECRET`. Set it to exactly the same value as Render's `JWT_SECRET` environment variable. Store it with `npx wrangler secret put JWT_SECRET` or the Cloudflare Worker Secrets dashboard; never commit the value.
+3. The Worker verifies the existing HS256 account token locally with Web Crypto. It does not call Render or proxy account endpoints. No account password or JWT is stored in D1; the `password_hash` column contains only a compatibility marker.
+4. Render exclusively owns signup/login, account records, and Socket.IO battle transport. Cloudflare exclusively owns friend codes, friend relationships, and message history. The two services have separate APIs and databases; their only shared contract is the signed account JWT and stable user ID.
 
 The Worker creates missing tables with idempotent \`CREATE TABLE IF NOT EXISTS\` statements on first use. The matching SQL migration is kept in \`cloudflare/migrations/0001_init.sql\`. It does not drop or clear existing rows.
 
