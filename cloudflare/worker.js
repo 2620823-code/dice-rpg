@@ -191,7 +191,8 @@ function jsonResponse(request, payload, status) {
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type'
   });
-  return new Response(JSON.stringify(payload), { status: status || 200, headers });
+  const responseBody = status === 204 ? null : JSON.stringify(payload);
+  return new Response(responseBody, { status: status || 200, headers });
 }
 
 function getBearerToken(request) {
@@ -260,8 +261,8 @@ async function handleSignup(request, env, db) {
   if (!/^[a-z0-9_]{3,24}$/.test(id)) {
     return jsonResponse(request, { error: '아이디는 영문 소문자, 숫자, 밑줄로 3~24자여야 합니다.' }, 400);
   }
-  if (password.length < 8 || password.length > 128) {
-    return jsonResponse(request, { error: '비밀번호는 8~128자로 입력해 주세요.' }, 400);
+  if (password.length < 6 || password.length > 128) {
+    return jsonResponse(request, { error: '비밀번호는 6~128자로 입력해 주세요.' }, 400);
   }
   if (!name || name.length > 24) {
     return jsonResponse(request, { error: '이름은 1~24자로 입력해 주세요.' }, 400);
