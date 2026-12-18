@@ -316,6 +316,13 @@ export default {
     if (request.method === 'OPTIONS') return jsonResponse(request, {}, 204);
 
     try {
+      // Keep Render's account validation available even if the D1 binding is
+      // temporarily unhealthy; the existing Socket.IO battle server depends on this proxy.
+      if (url.pathname === '/api/signup' || url.pathname === '/api/login' || url.pathname === '/api/me') {
+        const proxied = await fetchRenderApi(url.pathname + url.search, request, env);
+        return jsonResponse(request, proxied.payload, proxied.status);
+      }
+
       if (!env.DB) {
         return jsonResponse(request, { ok: false, error: 'Cloudflare D1의 DB 바인딩이 설정되지 않았습니다.' }, 503);
       }
@@ -330,13 +337,6 @@ export default {
           database: 'connected',
           accountAuth: 'render'
         }, 200);
-      }
-
-      // Preserve Render as the owner of signup, login, and account tokens.
-      // This route is also used by the existing Render Socket.IO auth middleware.
-      if (url.pathname === '/api/signup' || url.pathname === '/api/login' || url.pathname === '/api/me') {
-        const proxied = await fetchRenderApi(url.pathname + url.search, request, env);
-        return jsonResponse(request, proxied.payload, proxied.status);
       }
 
       if (url.pathname === '/api/friends/code' && request.method === 'POST') {
