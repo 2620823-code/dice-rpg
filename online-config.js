@@ -20,7 +20,8 @@ window.DICE_RPG_API_URL = 'https://dice-rpg-api.2620823.workers.dev';
     let targetUrl = requestUrl;
     try {
       const parsed = new URL(requestUrl, window.location.href);
-      if (parsed.origin === serverOrigin && parsed.pathname.startsWith('/api/')) {
+      const isFriendApi = parsed.pathname === '/api/friends' || parsed.pathname.startsWith('/api/friends/');
+      if (parsed.origin === serverOrigin && isFriendApi) {
         const workerUrl = new URL(parsed.pathname + parsed.search, apiBase);
         targetUrl = workerUrl.toString();
       }
