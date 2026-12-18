@@ -9,6 +9,8 @@ on:
       - "cloudflare/**"
       - "online-config.js"
       - "friend-system.js"
+      - "wrangler.toml"
+      - "server.js"
       - "wrangler.toml.example"
 
 permissions:
@@ -83,7 +85,13 @@ jobs:
 
           print("D1 schema smoke test passed")
           PY
-      - name: Verify the client keeps account APIs on Render
+      - name: Verify strict server ownership boundaries
         run: |
-          grep -q "const isFriendApi = parsed.pathname === '/api/friends'" online-config.js
+          grep -q "DICE_RPG_SERVER_URL" online-config.js
           grep -q "DICE_RPG_API_URL" friend-system.js
+          ! grep -q "app.get('/api/friends" server.js
+          ! grep -q "app.post('/api/friends" server.js
+          ! grep -q "fetchRender" cloudflare/worker.js
+          ! grep -q "RENDER_AUTH_URL" cloudflare/worker.js
+          grep -q "env.JWT_SECRET" cloudflare/worker.js
+          grep -q "crypto.subtle.verify" cloudflare/worker.js
