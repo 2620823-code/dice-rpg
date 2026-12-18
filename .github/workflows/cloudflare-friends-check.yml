@@ -1,0 +1,88 @@
+name: Cloudflare friend API checks
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    paths:
+      - "cloudflare/**"
+      - "online-config.js"
+      - "friend-system.js"
+      - "wrangler.toml.example"
+
+permissions:
+  contents: read
+
+jobs:
+  static-and-schema:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax
+        run: |
+          node --check --input-type=module < cloudflare/worker.js
+          node --check online-config.js
+          node --check friend-system.js
+      - name: Validate D1 schema and constraints
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import sqlite3
+
+          schema = pathlib.Path("cloudflare/migrations/0001_init.sql").read_text()
+          db = sqlite3.connect(":memory:")
+          db.execute("PRAGMA foreign_keys = ON")
+          db.executescript(schema)
+
+          required = {"users", "friend_codes", "friendships", "friend_messages"}
+          actual = {
+              row[0] for row in db.execute(
+                  "SELECT name FROM sqlite_master WHERE type='table'"
+              )
+          }
+          assert required.issubset(actual), (required, actual)
+
+          db.execute(
+              "INSERT INTO users (id, password_hash, display_name) VALUES (?, ?, ?)",
+              ("player_a", "render-auth-only", "Player A"),
+          )
+          db.execute(
+              "INSERT INTO users (id, password_hash, display_name) VALUES (?, ?, ?)",
+              ("player_b", "render-auth-only", "Player B"),
+          )
+          db.execute(
+              "INSERT INTO friendships (user_low, user_high) VALUES (?, ?)",
+              ("player_a", "player_b"),
+          )
+          db.execute(
+              "INSERT INTO friend_messages (user_low, user_high, sender_id, body) VALUES (?, ?, ?, ?)",
+              ("player_a", "player_b", "player_a", "schema smoke test"),
+          )
+          message = db.execute(
+              "SELECT body FROM friend_messages WHERE user_low=? AND user_high=?",
+              ("player_a", "player_b"),
+          ).fetchone()
+          assert message == ("schema smoke test",), message
+
+          try:
+              db.execute(
+                  "INSERT INTO friendships (user_low, user_high) VALUES (?, ?)",
+                  ("player_b", "player_a"),
+              )
+          except sqlite3.IntegrityError:
+              pass
+          else:
+              raise AssertionError("friendship order constraint was not enforced")
+
+          print("D1 schema smoke test passed")
+          PY
+      - name: Verify the client keeps account APIs on Render
+        run: |
+          grep -q "const isFriendApi = parsed.pathname === '/api/friends'" online-config.js
+          grep -q "DICE_RPG_API_URL" friend-system.js
