@@ -211,7 +211,7 @@
       if (state.selectedFriend && !$('diceFriendChat')?.hidden) pollMessages(false);
       loadFriendsIfVisible();
       updateBattleChat();
-    }, 4000);
+    }, 2000);
   }
   let lastFriendsRefresh = 0;
   let friendsRefreshInFlight = false;
