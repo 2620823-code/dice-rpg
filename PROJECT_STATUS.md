@@ -81,3 +81,15 @@ Updated: 2026-12-15
 - Current Render blueprint is still `plan: free` with `DATA_DIR=/var/data`. The earlier `EACCES` failure and lack of a persistent disk mean this configuration cannot be treated as durable storage. Do not reset/recreate the service or database.
 - Cloudflare D1 was previously created but reported empty. No verified export of the existing SQLite accounts/friends/messages or completed migration has been confirmed. Do not point production at the empty D1 database.
 - Live Render requests could not be independently checked from this environment. Remaining release gates: verify the exact Render service/deploy commit; resolve the live 404; preserve/export any existing SQLite data before storage migration; then test signup/login, friend-code exchange, friend list, two-way chat, and two-account Socket.IO battle.
+
+
+## Cloudflare friend API implementation — 2026-12-18
+- Created implementation branch `feat/cloudflare-friends-api`; production `main` is intentionally unchanged pending D1 binding verification.
+- Added `cloudflare/worker.js` for friend-code issuance/redemption, friend listing, persisted text messages, and JSON health responses.
+- Cloudflare D1 stores friend relations and messages. Render remains the source of account records, password validation, and login tokens. The Worker validates bearer tokens by forwarding `POST /api/me` to Render and mirrors only public account IDs/names into D1.
+- Kept the existing Render Socket.IO battle transport and `server.js` unchanged. Worker `/api/me` proxies Render auth before checking D1 so the existing battle handshake is not coupled to D1 availability.
+- Updated `online-config.js` to leave signup/login/session requests on Render and redirect only legacy friend REST routes to Cloudflare. Updated friend chat polling from 4s to 2s while the chat drawer is open.
+- Added D1 migration `cloudflare/migrations/0001_init.sql`, Wrangler configuration template `wrangler.toml.example`, and deployment notes.
+- Added GitHub Actions checks for JavaScript syntax and D1 schema/constraint smoke tests.
+- Remaining release gates: add the actual existing D1 database UUID to `wrangler.toml` (the example intentionally contains a placeholder); verify the Workers Builds root directory is the repository root and deploy command is `npx wrangler deploy`; confirm D1 binding name `DB`; then verify the Cloudflare deployment and run two-account friend-code, list, two-way chat, and existing two-account Render battle tests.
+- No production deployment or live API success is claimed yet. No existing D1 tables or rows were dropped.

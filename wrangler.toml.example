@@ -1,0 +1,13 @@
+name = "dice-rpg-api"
+main = "cloudflare/worker.js"
+compatibility_date = "2026-12-18"
+workers_dev = true
+
+[vars]
+RENDER_AUTH_URL = "https://dice-rpg-online.onrender.com"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dice-rpg-db"
+database_id = "REPLACE_WITH_EXISTING_D1_DATABASE_ID"
+migrations_dir = "cloudflare/migrations"
