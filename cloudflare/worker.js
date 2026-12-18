@@ -3,9 +3,6 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const AUTH_CACHE_TTL_MS = 15000;
-const AUTH_CACHE_MAX = 512;
-const RENDER_AUTH_DEFAULT = 'https://dice-rpg-online.onrender.com';
 
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, password_hash TEXT NOT NULL, display_name TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
@@ -75,125 +72,38 @@ async function readJson(request) {
   }
 }
 
-function authServerUrl(env) {
-  return String(env.RENDER_AUTH_URL || RENDER_AUTH_DEFAULT).replace(/\/+$/, '');
-}
-
-async function fetchRenderApi(path, request, env) {
-  const headers = new Headers({ Accept: 'application/json' });
-  const contentType = request.headers.get('Content-Type');
-  const authorization = request.headers.get('Authorization');
-  if (contentType) headers.set('Content-Type', contentType);
-  if (authorization) headers.set('Authorization', authorization);
-
-  let body;
-  if (request.method !== 'GET' && request.method !== 'HEAD') body = await request.text();
-  const upstream = await fetch(authServerUrl(env) + path, {
-    method: request.method,
-    headers,
-    body
-  });
-  const raw = await upstream.text();
-  const type = upstream.headers.get('Content-Type') || '';
-  if (!type.toLowerCase().includes('application/json')) {
-    const preview = raw.replace(/\s+/g, ' ').trim().slice(0, 160);
-    return {
-      status: upstream.ok ? 502 : upstream.status,
-      payload: {
-        error: 'Render 인증 서버가 JSON이 아닌 응답을 반환했습니다. HTTP ' +
-          upstream.status + (preview ? ', 응답: ' + preview : '')
-      }
-    };
-  }
-  try {
-    const payload = raw ? JSON.parse(raw) : {};
-    return { status: upstream.status, payload };
-  } catch (_) {
-    return {
-      status: 502,
-      payload: { error: 'Render 인증 서버의 JSON 응답을 해석할 수 없습니다.' }
-    };
-  }
-}
-
-async function fetchRenderUser(token, env) {
-  const upstream = await fetch(authServerUrl(env) + '/api/me', {
-    method: 'POST',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      Authorization: 'Bearer ' + token
-    },
-    body: '{}'
-  });
-  const raw = await upstream.text();
-  const contentType = upstream.headers.get('Content-Type') || '';
-  if (!contentType.toLowerCase().includes('application/json')) {
-    return { ok: false, status: 503, error: 'Render 인증 서버가 JSON이 아닌 응답을 반환했습니다.' };
-  }
-  let payload;
-  try { payload = raw ? JSON.parse(raw) : {}; }
-  catch (_) { return { ok: false, status: 503, error: 'Render 인증 서버의 응답을 해석할 수 없습니다.' }; }
-  if (!upstream.ok || !payload.user || !payload.user.id) {
-    return {
-      ok: false,
-      status: upstream.status === 401 ? 401 : 503,
-      error: payload.error || 'Render 인증 서버에서 로그인 상태를 확인하지 못했습니다.'
-    };
-  }
-  const id = String(payload.user.id).trim().toLowerCase();
-  const name = String(payload.user.name || '').trim();
-  if (!/^[a-z0-9_]{3,24}$/.test(id) || !name || name.length > 24) {
-    return { ok: false, status: 502, error: 'Render 인증 서버의 계정 정보 형식이 올바르지 않습니다.' };
-  }
-  return { ok: true, user: { id, name, display_name: name } };
+function decodeBase64Url(value) {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - normalized.length % 4) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
 }
 
 async function resolveUser(request, env, db) {
   const token = getBearerToken(request);
-  if (!token || token.length > 4096) {
-    return { user: null, status: 401, error: '로그인이 필요합니다.' };
+  if (!token || token.length > 4096 || !env.JWT_SECRET) {
+    return { user: null, status: 401, error: '로그인이 필요하거나 친구 서버 인증 설정이 완료되지 않았습니다.' };
   }
-
-  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(token));
-  const cacheKey = base64Url(new Uint8Array(digest));
-  const now = Date.now();
-  const cached = authCache.get(cacheKey);
-  if (cached && cached.expiresAt > now) {
-    return { user: cached.user, status: 200 };
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) throw new Error('invalid token');
+    const header = JSON.parse(decoder.decode(decodeBase64Url(parts[0])));
+    const claims = JSON.parse(decoder.decode(decodeBase64Url(parts[1])));
+    if (header.alg !== 'HS256' || !claims.sub || !claims.exp || claims.exp <= Math.floor(Date.now() / 1000)) throw new Error('invalid claims');
+    const key = await crypto.subtle.importKey('raw', encoder.encode(env.JWT_SECRET), {name:'HMAC',hash:'SHA-256'}, false, ['verify']);
+    const valid = await crypto.subtle.verify('HMAC', key, decodeBase64Url(parts[2]), encoder.encode(parts[0] + '.' + parts[1]));
+    if (!valid) throw new Error('invalid signature');
+    const id = String(claims.sub).trim().toLowerCase();
+    const name = String(claims.name || '').trim();
+    if (!/^[a-z0-9_]{3,24}$/.test(id) || !name || name.length > 24) throw new Error('invalid user');
+    const user = {id,name,display_name:name};
+    await db.prepare("INSERT INTO users (id,password_hash,display_name) VALUES (?,'render-auth-only',?) ON CONFLICT(id) DO UPDATE SET display_name=excluded.display_name").bind(id,name).run();
+    return {user,status:200};
+  } catch (_) {
+    return {user:null,status:401,error:'로그인 정보가 유효하지 않습니다. 다시 로그인해 주세요.'};
   }
-  if (cached) authCache.delete(cacheKey);
-
-  const verified = await fetchRenderUser(token, env);
-  if (!verified.ok) return { user: null, status: verified.status, error: verified.error };
-
-  const user = verified.user;
-  // Account passwords remain exclusively on Render. The D1 compatibility
-  // column stores a non-authenticating marker and is never read for login.
-  await db.prepare(
-    "INSERT INTO users (id, password_hash, display_name) VALUES (?, 'render-auth-only', ?) " +
-    'ON CONFLICT(id) DO UPDATE SET display_name = excluded.display_name'
-  ).bind(user.id, user.name).run();
-
-  if (authCache.size >= AUTH_CACHE_MAX) {
-    const oldestKey = authCache.keys().next().value;
-    if (oldestKey) authCache.delete(oldestKey);
-  }
-  authCache.set(cacheKey, { user, expiresAt: now + AUTH_CACHE_TTL_MS });
-  return { user, status: 200 };
-}
-
-function publicUser(user) {
-  return { id: user.id, name: user.name || user.display_name };
-}
-
-function orderedPair(a, b) {
-  return a < b ? [a, b] : [b, a];
-}
-
-function makeFriendCode() {
-  const random = crypto.getRandomValues(new Uint8Array(7));
-  return Array.from(random, value => CODE_ALPHABET[value % CODE_ALPHABET.length]).join('');
 }
 
 async function handleFriendCode(request, env, db) {
@@ -316,13 +226,6 @@ export default {
     if (request.method === 'OPTIONS') return jsonResponse(request, {}, 204);
 
     try {
-      // Keep Render's account validation available even if the D1 binding is
-      // temporarily unhealthy; the existing Socket.IO battle server depends on this proxy.
-      if (url.pathname === '/api/signup' || url.pathname === '/api/login' || url.pathname === '/api/me') {
-        const proxied = await fetchRenderApi(url.pathname + url.search, request, env);
-        return jsonResponse(request, proxied.payload, proxied.status);
-      }
-
       if (!env.DB) {
         return jsonResponse(request, { ok: false, error: 'Cloudflare D1의 DB 바인딩이 설정되지 않았습니다.' }, 503);
       }
@@ -335,7 +238,7 @@ export default {
           service: 'dice-rpg-api',
           runtime: 'cloudflare-workers',
           database: 'connected',
-          accountAuth: 'render'
+          accountAuth: 'local-jwt-verification'
         }, 200);
       }
 
