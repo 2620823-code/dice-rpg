@@ -104,3 +104,10 @@ Updated: 2026-12-18
 - **Required deployment secret action:** the Cloudflare Worker secret `JWT_SECRET` must be set to exactly the existing Render `JWT_SECRET` value. The secret is intentionally not committed to GitHub. This must be configured in the Cloudflare Worker dashboard or with `wrangler secret put JWT_SECRET` before friend APIs can authenticate.
 - **Live verification gates remain:** confirm the Cloudflare Worker deployment is updated and its D1 binding points to the existing `dice-rpg-db`; configure the matching JWT secret; confirm Render deploys the latest `main` commit and its health endpoint is healthy; test two independent accounts for signup/login, code exchange, friend-list symmetry, two-way message persistence, and Socket.IO battle. These external checks cannot be honestly marked complete without the Cloudflare/Render control-plane connection and two test accounts.
 - **Render persistence warning:** `render.yaml` still declares the Render service as free and no persistent disk is declared. Its SQLite account database may be ephemeral across restarts/redeploys. Do not claim durable account persistence until a persistent disk is attached or the account database is migrated to a durable service.
+
+
+### Independent-server code verification update
+- Latest production source commit: `6f8b5902c39a0dd291735aa233ec92b4a47861a5`.
+- GitHub Actions run `50195016501` completed successfully, including JavaScript syntax, D1 schema/persistence smoke checks, and strict Render/Cloudflare ownership-boundary assertions.
+- Vercel production deployment `dpl_5tehH2BeowYMquVVJoML5mTHTy6q` is `READY` and has the `dice-rpg.vercel.app` production alias.
+- Direct live health checks for both the Worker and Render endpoints could not be completed from the available connected services. The Cloudflare `JWT_SECRET` must still be set to the exact Render `JWT_SECRET`; until that is configured, Cloudflare friend API authentication is not live.
