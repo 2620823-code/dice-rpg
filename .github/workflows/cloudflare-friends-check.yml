@@ -29,6 +29,7 @@ jobs:
           node --check --input-type=module < cloudflare/worker.js
           node --check online-config.js
           node --check friend-system.js
+          node --check server.js
       - name: Validate D1 schema and constraints
         run: |
           python3 - <<'PY'
