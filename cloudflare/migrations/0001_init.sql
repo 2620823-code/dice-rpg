@@ -1,3 +1,7 @@
+-- DICE RPG friend system schema.
+-- Account credentials remain on Render; password_hash is retained only to
+-- remain compatible with the pre-existing users table shape.
+
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   password_hash TEXT NOT NULL,
@@ -32,9 +36,3 @@ CREATE TABLE IF NOT EXISTS friend_messages (
 
 CREATE INDEX IF NOT EXISTS idx_friend_codes_user_id ON friend_codes(user_id);
 CREATE INDEX IF NOT EXISTS idx_friend_messages_pair_id ON friend_messages(user_low, user_high, id);
-
-CREATE TABLE IF NOT EXISTS api_rate_limits (
-  bucket_key TEXT PRIMARY KEY,
-  window_start INTEGER NOT NULL,
-  hits INTEGER NOT NULL
-);
