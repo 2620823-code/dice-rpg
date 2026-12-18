@@ -47,30 +47,6 @@ db.exec(`
 `);
 const findUser = db.prepare('SELECT id, password_hash, display_name FROM users WHERE id = ?');
 const createUser = db.prepare('INSERT INTO users (id, password_hash, display_name) VALUES (?, ?, ?)');
-db.exec(`
-  CREATE TABLE IF NOT EXISTS friend_codes (
-    code TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    expires_at INTEGER NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS friendships (
-    user_low TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    user_high TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (user_low, user_high),
-    CHECK (user_low < user_high)
-  );
-  CREATE TABLE IF NOT EXISTS friend_messages (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_low TEXT NOT NULL,
-    user_high TEXT NOT NULL,
-    sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    body TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (user_low, user_high) REFERENCES friendships(user_low, user_high) ON DELETE CASCADE
-  );
-  CREATE INDEX IF NOT EXISTS idx_friend_messages_pair_id ON friend_messages(user_low, user_high, id);
-`);
 
 const app = express();
 app.disable('x-powered-by');
@@ -160,77 +136,7 @@ app.post('/api/me', auth, (req, res) => {
   if (!user) return res.status(401).json({ error: '계정을 찾을 수 없습니다.' });
   res.json({ user: publicUser(user) });
 });
-// Friend codes, friend list, and text-only direct messages.
-function orderedPair(a, b) { return a < b ? [a, b] : [b, a]; }
-function cleanMessage(value) {
-  return String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 1000);
-}
-app.post('/api/friends/code', auth, (req, res) => {
-  const userId = req.auth.sub;
-  db.prepare('DELETE FROM friend_codes WHERE expires_at < ?').run(Date.now());
-  db.prepare('DELETE FROM friend_codes WHERE user_id = ?').run(userId);
-  let code = '';
-  for (let i = 0; i < 8; i++) {
-    code = Array.from({ length: 7 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[crypto.randomInt(32)]).join('');
-    if (!db.prepare('SELECT 1 FROM friend_codes WHERE code = ?').get(code)) break;
-  }
-  const expiresAt = Date.now() + 15 * 60 * 1000;
-  db.prepare('INSERT INTO friend_codes (code, user_id, expires_at) VALUES (?, ?, ?)').run(code, userId, expiresAt);
-  res.json({ code, expiresAt });
-});
-app.post('/api/friends/add', auth, (req, res) => {
-  const code = String(req.body?.code || '').trim().toUpperCase();
-  if (!/^[A-Z0-9]{7}$/.test(code)) return res.status(400).json({ error: '친구 코드 7자리를 확인해 주세요.' });
-  const invite = db.prepare('SELECT user_id, expires_at FROM friend_codes WHERE code = ?').get(code);
-  if (!invite || invite.expires_at < Date.now()) return res.status(404).json({ error: '유효하지 않거나 만료된 친구 코드입니다.' });
-  const me = req.auth.sub;
-  if (invite.user_id === me) return res.status(400).json({ error: '자기 자신은 친구로 추가할 수 없습니다.' });
-  const [low, high] = orderedPair(me, invite.user_id);
-  try {
-    db.prepare('INSERT INTO friendships (user_low, user_high) VALUES (?, ?)').run(low, high);
-  } catch (error) {
-    if (!String(error.message).includes('UNIQUE')) throw error;
-  }
-  db.prepare('DELETE FROM friend_codes WHERE code = ?').run(code);
-  const friend = db.prepare('SELECT id, display_name FROM users WHERE id = ?').get(invite.user_id);
-  res.json({ ok: true, friend: publicUser({ id: friend.id, display_name: friend.display_name }) });
-});
-app.get('/api/friends', auth, (req, res) => {
-  const me = req.auth.sub;
-  const friends = db.prepare(`
-    SELECT u.id, u.display_name AS name, f.created_at
-    FROM friendships f
-    JOIN users u ON u.id = CASE WHEN f.user_low = ? THEN f.user_high ELSE f.user_low END
-    WHERE f.user_low = ? OR f.user_high = ?
-    ORDER BY u.display_name COLLATE NOCASE
-  `).all(me, me, me);
-  res.json({ friends });
-});
-app.get('/api/friends/:friendId/messages', auth, (req, res) => {
-  const me = req.auth.sub, friendId = String(req.params.friendId || '');
-  const [low, high] = orderedPair(me, friendId);
-  const exists = db.prepare('SELECT 1 FROM friendships WHERE user_low = ? AND user_high = ?').get(low, high);
-  if (!exists) return res.status(403).json({ error: '친구만 대화할 수 있습니다.' });
-  const after = Math.max(0, Number(req.query.after) || 0);
-  const messages = db.prepare(`
-    SELECT id, sender_id AS senderId, body, created_at AS createdAt
-    FROM friend_messages WHERE user_low = ? AND user_high = ? AND id > ?
-    ORDER BY id ASC LIMIT 100
-  `).all(low, high, after);
-  res.json({ messages });
-});
-app.post('/api/friends/:friendId/messages', auth, (req, res) => {
-  const me = req.auth.sub, friendId = String(req.params.friendId || '');
-  const body = cleanMessage(req.body?.body);
-  if (!body) return res.status(400).json({ error: '메시지를 입력해 주세요.' });
-  const [low, high] = orderedPair(me, friendId);
-  const exists = db.prepare('SELECT 1 FROM friendships WHERE user_low = ? AND user_high = ?').get(low, high);
-  if (!exists) return res.status(403).json({ error: '친구만 대화할 수 있습니다.' });
-  const result = db.prepare('INSERT INTO friend_messages (user_low, user_high, sender_id, body) VALUES (?, ?, ?, ?)').run(low, high, me, body);
-  const message = db.prepare('SELECT id, sender_id AS senderId, body, created_at AS createdAt FROM friend_messages WHERE id = ?').get(result.lastInsertRowid);
-  res.status(201).json({ message });
-});
-
+// Friend and chat APIs are hosted exclusively by the Cloudflare Worker.
 app.use((err, _req, res, _next) => {
   console.error(err);
   res.status(500).json({ error: '서버 내부 오류가 발생했습니다.' });
