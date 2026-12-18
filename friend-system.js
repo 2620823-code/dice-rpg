@@ -118,7 +118,7 @@
         <div class="df-muted">문자 메시지만 보낼 수 있습니다. 최대 1,000자.</div>
       </div>`;
     document.body.appendChild(chat);
-    $('diceFriendChatToggle').onclick = () => { $('diceFriendChatBody').hidden = !$('diceFriendChatBody').hidden; };
+    $('diceFriendChatToggle').onclick = () => { const body = $('diceFriendChatBody'); body.hidden = !body.hidden; if (!body.hidden) pollMessages(false); };
     $('diceFriendChatClose').onclick = () => { $('diceFriendChat').hidden = true; };
     $('diceFriendChatForm').addEventListener('submit', async event => {
       event.preventDefault();
@@ -208,10 +208,10 @@
   function startPolling() {
     if (state.pollTimer) clearInterval(state.pollTimer);
     state.pollTimer = setInterval(() => {
-      if (state.selectedFriend && !$('diceFriendChat')?.hidden) pollMessages(false);
+      if (state.selectedFriend && !$('diceFriendChat')?.hidden && !$('diceFriendChatBody')?.hidden) pollMessages(false);
       loadFriendsIfVisible();
       updateBattleChat();
-    }, 4000);
+    }, 2000);
   }
   let lastFriendsRefresh = 0;
   let friendsRefreshInFlight = false;
