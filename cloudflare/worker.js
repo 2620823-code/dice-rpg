@@ -359,7 +359,14 @@ export default {
 
       return jsonResponse(request, { error: '요청한 API를 찾을 수 없습니다.' }, 404);
     } catch (error) {
-      console.error('DICE RPG API error:', error && error.message ? error.message : 'unknown error');
+      const message = error && error.message ? error.message : '';
+      if (message === 'REQUEST_TOO_LARGE') {
+        return jsonResponse(request, { error: '요청 데이터가 너무 큽니다.' }, 413);
+      }
+      if (message === 'INVALID_JSON') {
+        return jsonResponse(request, { error: 'JSON 요청 형식이 올바르지 않습니다.' }, 400);
+      }
+      console.error('DICE RPG API error:', message || 'unknown error');
       return jsonResponse(request, { error: '서버 내부 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.' }, 500);
     }
   }
