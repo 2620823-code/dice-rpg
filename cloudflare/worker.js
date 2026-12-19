@@ -15,7 +15,31 @@ const SCHEMA = [
 
 let schemaReady = false;
 let schemaInFlight = null;
+
 const authCache = new Map();
+
+// Generate an unpredictable, human-shareable 7-character invitation code.
+function makeFriendCode() {
+  const bytes = new Uint8Array(7);
+  crypto.getRandomValues(bytes);
+  let code = '';
+  for (const byte of bytes) code += CODE_ALPHABET[byte % CODE_ALPHABET.length];
+  return code;
+}
+
+// Keep friendship keys in a stable order to satisfy the D1 CHECK constraint.
+function orderedPair(firstId, secondId) {
+  const first = String(firstId);
+  const second = String(secondId);
+  return first < second ? [first, second] : [second, first];
+}
+
+function publicUser(user) {
+  return {
+    id: String(user.id),
+    name: String(user.display_name || user.name || user.id)
+  };
+}
 
 async function ensureSchema(db) {
   if (schemaReady) return;
