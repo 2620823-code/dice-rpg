@@ -7,7 +7,7 @@ This folder contains the Cloudflare Worker used only for friend codes, friend li
 The repository-root `wrangler.toml` is already configured for the existing Worker `dice-rpg-api` and D1 database `dice-rpg-db`. Keep the Workers Builds root directory at the repository root. Use:
 
 - Build command: leave blank
-- Deploy command: `npx wrangler deploy`
+- Deploy command: `npx wrangler deploy --config wrangler.toml`
 - Preview command: leave unset until a preview environment is configured
 
 Do not create a replacement D1 database. The configured binding is `DB`.
