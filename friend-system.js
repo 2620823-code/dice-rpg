@@ -43,15 +43,16 @@
       .df-code{padding:12px;text-align:center;font-size:25px;font-weight:900;letter-spacing:.15em;color:#b8d8ff;border:1px dashed #7294bd;border-radius:9px;user-select:all}
       .df-list{display:grid;gap:7px;margin-top:10px}.df-friend{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;background:#17283b;border:1px solid #405873;border-radius:8px}
       .df-muted{font-size:12px;color:#a9b5c7}.df-error{color:#ffaaaa;font-size:12px;min-height:18px}
-      #diceFriendChat{position:fixed;z-index:4800;right:16px;bottom:16px;width:min(340px,calc(100vw - 24px));font-size:13px}
-      #diceFriendChatToggle{width:100%;padding:10px 14px;border:1px solid #8aadd8;border-radius:10px;background:#29466e;color:#fff;font-weight:800}
-      #diceFriendChatBody{margin-top:7px;padding:10px;border:1px solid #58779d;border-radius:12px;background:#101a29;box-shadow:0 12px 35px #000b}
-      #diceFriendMessages{height:190px;overflow:auto;display:flex;flex-direction:column;gap:7px;padding:7px;background:#0a1320;border-radius:8px}
+      #diceFriendChat{position:fixed;z-index:10000;right:18px;bottom:18px;width:min(390px,calc(100vw - 28px));font-size:14px}
+      #diceFriendChatToggle{width:100%;padding:11px 14px;border:1px solid #8aadd8;border-radius:10px;background:#29466e;color:#fff;font-weight:800;cursor:pointer}
+      #diceFriendChatBody{margin-top:7px;padding:12px;border:1px solid #7897bb;border-radius:12px;background:#101a29;box-shadow:0 12px 35px #000b;max-height:min(70vh,560px);display:flex;flex-direction:column;gap:8px}
+      #diceFriendChatMessagesWrap{min-height:0}
+      #diceFriendMessages{height:min(300px,42vh);min-height:160px;overflow:auto;display:flex;flex-direction:column;gap:7px;padding:9px;background:#0a1320;border-radius:8px}
       .df-msg{max-width:88%;padding:7px 9px;border-radius:9px;background:#24364c;overflow-wrap:anywhere}
       .df-msg.mine{align-self:flex-end;background:#31547b}.df-msg small{display:block;color:#c2d1e3;font-size:10px;margin-bottom:2px}
       #diceFriendChatForm{display:flex;gap:6px;margin-top:8px}#diceFriendChatInput{min-width:0;flex:1;padding:9px;border:1px solid #526b88;border-radius:8px;background:#0b1420;color:#fff;font:inherit}
       #diceFriendChat[hidden],#diceFriendChatBody[hidden]{display:none!important}
-      @media(max-width:600px){#diceFriendChat{right:8px;bottom:8px;width:min(320px,calc(100vw - 16px))}#diceFriendMessages{height:150px}}
+      @media(max-width:600px){#diceFriendChat{right:8px;bottom:8px;width:calc(100vw - 16px)}#diceFriendChatBody{max-height:72vh}#diceFriendMessages{height:38vh;min-height:140px}}
     `;
     document.head.appendChild(style);
   }
@@ -99,7 +100,7 @@
       list.innerHTML = state.friends.length ? state.friends.map(friend => `
         <div class="df-friend"><span>${escapeHtml(friend.name)} <span class="df-muted">(${escapeHtml(friend.id)})</span></span>
         <button type="button" class="df-btn" data-df-friend="${escapeHtml(friend.id)}">대화</button></div>`).join('') : '<span class="df-muted">아직 등록된 친구가 없습니다.</span>';
-      list.querySelectorAll('[data-df-friend]').forEach(button => button.addEventListener('click', () => openChat(button.dataset.dfFriend)));
+      // The list is re-rendered after every refresh; click handling is delegated once in init().
     } catch (error) {
       const status = $('dfStatus'); if (status) status.textContent = error.message;
     }
@@ -119,7 +120,7 @@
       </div>`;
     document.body.appendChild(chat);
     $('diceFriendChatToggle').onclick = () => { const body = $('diceFriendChatBody'); body.hidden = !body.hidden; if (!body.hidden) pollMessages(false); };
-    $('diceFriendChatClose').onclick = () => { $('diceFriendChat').hidden = true; };
+    $('diceFriendChatClose').onclick = () => { $('diceFriendChatBody').hidden = true; $('diceFriendChat').hidden = true; };
     $('diceFriendChatForm').addEventListener('submit', async event => {
       event.preventDefault();
       const friendId = state.selectedFriend;
@@ -157,8 +158,9 @@
     ensureChatUI();
     $('diceFriendChat').hidden = false;
     $('diceFriendChatBody').hidden = false;
-    $('diceFriendChatTitle').textContent = friend.name;
-    $('diceFriendMessages').innerHTML = '';
+    $('diceFriendChatTitle').textContent = friend.name + ' 님과의 대화';
+    $('diceFriendMessages').innerHTML = '<div class="df-muted">대화 내용을 불러오는 중...</div>';
+    $('diceFriendChatInput').focus();
     await pollMessages(true);
   }
   async function pollMessages(initial = false) {
@@ -232,6 +234,11 @@
     ensureStyles();
     ensureLobbyUI();
     ensureChatUI();
+    ensureLobbyUI();
+    document.addEventListener('click', event => {
+      const button = event.target?.closest?.('[data-df-friend]');
+      if (button) openChat(button.dataset.dfFriend);
+    });
     loadFriends();
     const originalOpen = $('chooseOnlineMode');
     originalOpen?.addEventListener('click', () => setTimeout(loadFriends, 300));
