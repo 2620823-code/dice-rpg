@@ -176,18 +176,9 @@
       const originalOn = socket.on.bind(socket);
       socket.on = function (eventName, listener) {
         if (eventName === 'battle:waiting') {
+          // The server sends this only to the player who submitted and is
+          // now waiting for the peer. Do not suppress it based on local readiness.
           return originalOn(eventName, function (...eventArgs) {
-            const state = window.DICE_RPG_ONLINE_STATE;
-            // A waiting notice is valid only while this client has not submitted
-            // its current readiness/action. This also protects legacy listeners.
-            const inBattle = window.__diceOnlineBattleStarted === true;
-            const localSubmitted = inBattle
-              ? (window.__diceOnlineActionSubmitted === true || state?.actionSent === true)
-              : (window.__diceOnlineSetupSubmitted === true || state?.ready === true);
-            if (localSubmitted) {
-              setWaiting(false);
-              return;
-            }
             return listener.apply(this, eventArgs);
           });
         }
@@ -273,12 +264,7 @@
         setStagePermission();
       });
       socket.on('battle:waiting', () => {
-        const state = window.DICE_RPG_ONLINE_STATE;
-        const inBattle = window.__diceOnlineBattleStarted === true;
-        if ((!inBattle && state?.ready) || (inBattle && state?.actionSent)) {
-          setWaiting(false);
-          return;
-        }
+        // Receipt itself means this client is the one waiting for the peer.
         setWaiting(true);
       });
       socket.on('battle:waiting:clear', () => {
