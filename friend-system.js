@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   // Friend/account REST requests go directly to Cloudflare D1. Render is only the Socket.IO transport.
   const apiServer = String(window.DICE_RPG_API_URL || window.DICE_RPG_SERVER_URL || '').replace(/\/+$/, '');
-  const state = { friends: [], selectedFriend: null, lastMessageId: 0, pollTimer: null, code: '' };
+  const state = { friends: [], selectedFriend: null, lastMessageId: 0, pollTimer: null, code: '', chatManuallyOpen: false };
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const token = () => localStorage.getItem('diceRpgOnlineToken') || '';
   async function api(path, options = {}) {
@@ -120,7 +120,7 @@
       </div>`;
     document.body.appendChild(chat);
     $('diceFriendChatToggle').onclick = () => { const body = $('diceFriendChatBody'); body.hidden = !body.hidden; if (!body.hidden) pollMessages(false); };
-    $('diceFriendChatClose').onclick = () => { $('diceFriendChatBody').hidden = true; $('diceFriendChat').hidden = true; };
+    $('diceFriendChatClose').onclick = () => { state.chatManuallyOpen = false; $('diceFriendChatBody').hidden = true; $('diceFriendChat').hidden = true; };
     $('diceFriendChatForm').addEventListener('submit', async event => {
       event.preventDefault();
       const friendId = state.selectedFriend;
@@ -154,6 +154,7 @@
     const friend = state.friends.find(item => item.id === friendId);
     if (!friend) return;
     state.selectedFriend = friendId;
+    state.chatManuallyOpen = true;
     state.lastMessageId = 0;
     ensureChatUI();
     $('diceFriendChat').hidden = false;
@@ -190,6 +191,8 @@
     const app = $('gameApp');
     const inBattle = !!(online?.room && app?.classList.contains('active'));
     ensureChatUI();
+    // A chat opened from the friend list stays visible until the user closes it.
+    if (state.chatManuallyOpen) return;
     if (!inBattle) {
       if ($('diceFriendChat')) $('diceFriendChat').hidden = true;
       return;
