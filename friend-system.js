@@ -168,7 +168,10 @@
     try {
       const query = initial ? '' : '?after=' + state.lastMessageId;
       const data = await api('/api/friends/' + encodeURIComponent(state.selectedFriend) + '/messages' + query);
-      (data.messages || []).forEach(message => appendMessage(message, message.senderId === currentUserId()));
+      if (initial) $('diceFriendMessages').innerHTML = '';
+      const messages = data.messages || [];
+      messages.forEach(message => appendMessage(message, message.senderId === currentUserId()));
+      if (initial && messages.length === 0) $('diceFriendMessages').innerHTML = '<div class="df-muted">아직 대화가 없습니다. 첫 메시지를 보내 보세요.</div>';
     } catch (error) {
       const title = $('diceFriendChatTitle'); if (title) title.textContent = error.message;
     }
