@@ -297,11 +297,9 @@ io.on('connection', socket => {
     }
     room.ready.set(socket.user.sub, { character: data.character });
     ack(callback, { ok: true });
-    // Only the player who has not submitted readiness sees the waiting notice.
+    // The player who submitted readiness is the one waiting for the peer.
     if (room.ready.size === 1) {
-      const waitingPlayer = room.players.find(player => player.socketId !== socket.id);
-      const waitingSocket = waitingPlayer && io.sockets.sockets.get(waitingPlayer.socketId);
-      waitingSocket?.emit('battle:waiting');
+      socket.emit('battle:waiting');
     }
     if (room.ready.size === 2) {
       io.to(room.code).emit('battle:waiting:clear');
@@ -346,11 +344,9 @@ io.on('connection', socket => {
     }
     room.actions.set(socket.user.sub, { key, name, cost });
     ack(callback, { ok: true });
-    // Only the player who has not submitted an action sees the waiting notice.
+    // The player who submitted an action is the one waiting for the peer.
     if (room.actions.size === 1) {
-      const waitingPlayer = room.players.find(player => player.socketId !== socket.id);
-      const waitingSocket = waitingPlayer && io.sockets.sockets.get(waitingPlayer.socketId);
-      waitingSocket?.emit('battle:waiting');
+      socket.emit('battle:waiting');
     }
     if (room.actions.size === 2) {
       io.to(room.code).emit('battle:waiting:clear');
