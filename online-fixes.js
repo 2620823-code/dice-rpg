@@ -181,7 +181,10 @@
             // A waiting notice is valid only while this client has not submitted
             // its current readiness/action. This also protects legacy listeners.
             const inBattle = window.__diceOnlineBattleStarted === true;
-            if ((!inBattle && state?.ready) || (inBattle && state?.actionSent)) {
+            const localSubmitted = inBattle
+              ? (window.__diceOnlineActionSubmitted === true || state?.actionSent === true)
+              : (window.__diceOnlineSetupSubmitted === true || state?.ready === true);
+            if (localSubmitted) {
               setWaiting(false);
               return;
             }
@@ -205,6 +208,8 @@
       const originalEmit = socket.emit.bind(socket);
       socket.emit = function (eventName, ...eventArgs) {
         if (eventName === 'setup:ready' || eventName === 'battle:action') {
+          if (eventName === 'setup:ready') window.__diceOnlineSetupSubmitted = true;
+          if (eventName === 'battle:action') window.__diceOnlineActionSubmitted = true;
           waitingForPeer = true;
           // Submitting means this player is ready; clear any stale waiting overlay immediately.
           setWaiting(false);
@@ -227,6 +232,8 @@
           // This tab is intentionally leaving; do not treat its own room closure
           // as an opponent-forfeit notification.
           window.__diceOnlineBattleStarted = false;
+          window.__diceOnlineSetupSubmitted = false;
+          window.__diceOnlineActionSubmitted = false;
           const state = window.DICE_RPG_ONLINE_STATE;
           if (state) { state.ready = false; state.actionSent = false; state.setupStarted = false; }
         }
@@ -245,6 +252,8 @@
         if (data?.stage) applyStage(data.stage);
       });
       socket.on('setup:start', data => {
+        window.__diceOnlineSetupSubmitted = false;
+        window.__diceOnlineActionSubmitted = false;
         waitingForPeer = false;
         if (window.DICE_RPG_ONLINE_STATE) { window.DICE_RPG_ONLINE_STATE.ready = false; window.DICE_RPG_ONLINE_STATE.actionSent = false; }
         setWaiting(false);
@@ -277,11 +286,14 @@
         setWaiting(false);
       });
       socket.on('battle:start', data => {
+        window.__diceOnlineSetupSubmitted = false;
+        window.__diceOnlineActionSubmitted = false;
         waitingForPeer = false;
         setWaiting(false);
         if (data?.stage) applyStage(data.stage);
       });
       socket.on('battle:round', () => {
+        window.__diceOnlineActionSubmitted = false;
         waitingForPeer = false;
         setWaiting(false);
       });
