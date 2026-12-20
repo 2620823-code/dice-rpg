@@ -1053,7 +1053,7 @@ pixelSkillAtlas.src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAYAAAAMACAYAA
 // New 20-skill / 20-frame transparent SVG sprite atlas.
 const skillVfxAtlas=new Image();
 skillVfxAtlas.decoding='async';
-skillVfxAtlas.src='assets/vfx/skill-vfx-atlas.svg';
+skillVfxAtlas.src='assets/vfx/skill-vfx-atlas.png';
 const skillVfxRows=Object.freeze({swing:0,aura:1,rage:2,chain:3,power:4,struggle:5,shadow:6,'counter-hit':7,fire:8,thunder:9,ice:10,mine:11,turret:12,'turret-shot':12,spirit:13,poison:14,'poison-tick':14,heal:15,reinforce:16,counter:17,parry:18,steal:19,taser:9});
 const pixelSkillRows={swing:0,aura:0,rage:1,chain:2,power:3,struggle:3,shadow:4,'counter-hit':0,fire:5,thunder:6,ice:7,mine:8,turret:9,'turret-shot':5,poison:10,'poison-tick':10,heal:11,reinforce:12,taser:6,counter:12,parry:12,steal:13};
 function drawPixelSkillFrame(ctx,row,frame,x,y,size=104,alpha=1,flip=false){
@@ -1067,7 +1067,7 @@ function drawPixelSkillFrame(ctx,row,frame,x,y,size=104,alpha=1,flip=false){
 function drawPixelSkillFx(ctx,fx,p,ax,tx,ay,ty,floor,dir,color){
  if(!skillVfxAtlas.complete||!skillVfxAtlas.naturalWidth)return false;
  const row=skillVfxRows[fx.key];if(row===undefined)return false;
- const frame=Math.max(0,Math.min(19,Math.floor(p*20)));
+ const frame=Math.max(0,Math.min(17,Math.floor(p*18)));
  const projectile=['fire','thunder','ice','spirit','steal','turret-shot'].includes(fx.key);
  const selfTarget=battleVfxSelfTargetKeys.has(fx.key);
  const travel=projectile?vfxEase(Math.min(1,Math.max(0,(p-.12)/.72))):0;
@@ -1076,7 +1076,7 @@ function drawPixelSkillFx(ctx,fx,p,ax,tx,ay,ty,floor,dir,color){
  const size=fx.key==='mine'?116:(projectile?96:112);
  const alpha=frame>16?Math.max(.18,1-(frame-16)*.24):1;
  ctx.save();ctx.globalAlpha=alpha;ctx.imageSmoothingEnabled=false;
- ctx.drawImage(skillVfxAtlas,frame*128,row*128,128,128,x-size/2,y-size/2,size,size);
+ ctx.drawImage(skillVfxAtlas,frame*64,row*64,64,64,x-size/2,y-size/2,size,size);
  ctx.restore();
  return true;
 }
