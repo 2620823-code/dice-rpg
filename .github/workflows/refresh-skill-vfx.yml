@@ -1,0 +1,99 @@
+name: Refresh combat skill VFX
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/refresh-skill-vfx.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-skill-vfx:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace legacy atlas playback with 20-frame skill VFX
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("index.html")
+          source = path.read_text(encoding="utf-8")
+
+          old_renderer = """function drawPixelSkillFx(ctx,fx,p,ax,tx,ay,ty,floor,dir,color){
+           if(!pixelSkillAtlas.complete||!pixelSkillAtlas.naturalWidth)return false;
+           const row=pixelSkillRows[fx.key];if(row===undefined)return false;
+           const frame=Math.min(7,Math.floor(p*8));
+           const targetX=fx.hit?tx:tx+dir*42;
+           const projectile=['fire','ice','spirit','turret-shot'].includes(fx.key);
+           let x=targetX,y=ty-56,size=112,flip=dir<0;
+           if(projectile){const q=p<.72?p/.72:1;x=ax+(targetX-ax)*q;y=ay-78-Math.sin(Math.min(1,q)*Math.PI)*36;}
+           else if(['mine','power','struggle'].includes(fx.key)){x=targetX;y=floor-82;}
+           else if(['turret'].includes(fx.key)){x=ax;y=floor-100;size=104;}
+           else if(['heal','reinforce','counter','parry'].includes(fx.key)){x=ax;y=ay-102;size=112;}
+           else if(fx.key==='poison'||fx.key==='poison-tick'){x=targetX;y=ty-94;size=124;}
+           else if(fx.key==='thunder'){x=targetX;y=ty-115;size=136;}
+           else if(fx.key==='steal'){x=tx+(ax-tx)*Math.min(1,p/.85);y=ty-88-Math.sin(p*Math.PI)*28;}
+           else if(['swing','aura','rage','chain','shadow','counter-hit'].includes(fx.key)){x=targetX;y=ty-70;size=126;}
+           // Misses still show the skill travelling and fading at its miss point.
+           const fade=fx.hit?1:(p>.76?Math.max(.18,1-(p-.76)/.24):1);
+           drawPixelSkillFrame(ctx,row,frame,x-size/2,y-size/2,size,fade,flip);
+           if(fx.hit&&p>.58){
+            const impactFrame=Math.min(7,Math.floor(((p-.58)/.42)*8));
+            drawPixelSkillFrame(ctx,fx.blocked?15:14,impactFrame,tx-48,ty-58,96,Math.max(0,1-(p-.58)*.55),false);
+           }
+           return true;
+          }"""
+          new_renderer = """function drawPixelSkillFx(ctx,fx,p,ax,tx,ay,ty,floor,dir,color){
+           // VFX refresh: use the skill-specific animated renderer below instead
+           // of the legacy 8-frame atlas. Combat outcomes remain unchanged.
+           return false;
+          }"""
+          if old_renderer not in source:
+              raise SystemExit("Legacy skill atlas renderer was not found; refusing to patch an unknown build.")
+          source = source.replace(old_renderer, new_renderer, 1)
+
+          old_timeline = "  const p=raw,ax=fx.attackerSide==='player'?layout.ax:layout.tx,tx=fx.defenderSide==='player'?layout.ax:layout.tx;"
+          new_timeline = """  // Sample every skill animation as 20 distinct frames (0–19).
+            const frameIndex=Math.min(19,Math.floor(raw*20));
+            const p=frameIndex/19,ax=fx.attackerSide==='player'?layout.ax:layout.tx,tx=fx.defenderSide==='player'?layout.ax:layout.tx;"""
+          if old_timeline not in source:
+              raise SystemExit("Legacy VFX timeline was not found; refusing to patch an unknown build.")
+          source = source.replace(old_timeline, new_timeline, 1)
+
+          if "Sample every skill animation as 20 distinct frames" not in source:
+              raise SystemExit("20-frame timeline verification failed.")
+          if "VFX refresh: use the skill-specific animated renderer" not in source:
+              raise SystemExit("Legacy atlas replacement verification failed.")
+
+          path.write_text(source, encoding="utf-8")
+          PY
+      - name: Verify HTML JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("index.html").read_text(encoding="utf-8")
+          blocks = re.findall(r"<script(?![^>]*\\bsrc=)[^>]*>(.*?)</script>", html, re.S | re.I)
+          if not blocks:
+              raise SystemExit("No inline JavaScript blocks found.")
+          for i, block in enumerate(blocks):
+              Path(f"/tmp/inline-{i}.js").write_text(block, encoding="utf-8")
+          print(f"Extracted {len(blocks)} inline script blocks for syntax validation.")
+          PY
+          for file in /tmp/inline-*.js; do node --check "$file"; done
+      - name: Commit refreshed skill VFX
+        run: |
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          if ! git diff --cached --quiet; then
+            git commit -m "Replace legacy skill VFX with 20-frame animations"
+            git push
+          else
+            echo "No changes to commit."
+          fi
