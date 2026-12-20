@@ -1,0 +1,59 @@
+name: Install original VFX atlas
+on:
+  push:
+    paths:
+      - .github/workflows/install-original-vfx.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download and install original sprite sheet
+        run: |
+          set -euo pipefail
+          curl -fL 'https://github.com/user-attachments/files/36618301/dice-rpg-source-pack.zip' -o /tmp/vfx.zip || curl -fL 'https://github.com/user-attachments/files/36618301/dice-rpg-vfx-source-pack.1.zip' -o /tmp/vfx.zip
+          python -m pip install --quiet pillow
+          python - <<'PY'
+          import zipfile
+          from pathlib import Path
+          from PIL import Image
+          z=zipfile.ZipFile('/tmp/vfx.zip')
+          names=z.namelist()
+          src=next((n for n in names if n.endswith('original-vfx-sheet.webp')),None)
+          if not src: raise SystemExit('Original WEBP sheet missing from source ZIP')
+          import io
+          im=Image.open(io.BytesIO(z.read(src))).convert('RGBA')
+          if im.size != (1280,1280): raise SystemExit(f'Unexpected source dimensions: {im.size}')
+          im=im.crop((128,0,1280,1280))
+          if im.size != (1152,1280): raise SystemExit('Unexpected cropped atlas dimensions')
+          out=Path('assets/vfx/skill-vfx-atlas.png')
+          out.parent.mkdir(parents=True,exist_ok=True)
+          im.save(out,optimize=True)
+          p=Path('index.html')
+          s=p.read_text(encoding='utf-8')
+          old="skillVfxAtlas.src='assets/vfx/skill-vfx-atlas.svg'"
+          new="skillVfxAtlas.src='assets/vfx/skill-vfx-atlas.png'"
+          if old not in s: raise SystemExit('Expected SVG atlas source reference not found; refusing unsafe edit')
+          s=s.replace(old,new,1)
+          s=s.replace('Math.min(19,Math.floor(p*20))','Math.min(17,Math.floor(p*18))',1)
+          s=s.replace('frame*128,row*128,128,128','frame*64,row*64,64,64',1)
+          p.write_text(s,encoding='utf-8')
+          svg=Path('assets/vfx/skill-vfx-atlas.svg')
+          if svg.exists(): svg.unlink()
+          print('Installed 18x20 atlas, updated renderer, removed old SVG.')
+          PY
+      - name: Commit generated atlas and renderer
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html assets/vfx/skill-vfx-atlas.png assets/vfx/skill-vfx-atlas.svg
+          git diff --cached --quiet && exit 0
+          git commit -m 'Replace SVG skill VFX atlas with original sprite sheet'
+          git push
