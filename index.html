@@ -1060,28 +1060,9 @@ function drawPixelSkillFrame(ctx,row,frame,x,y,size=104,alpha=1,flip=false){
  ctx.restore();return true;
 }
 function drawPixelSkillFx(ctx,fx,p,ax,tx,ay,ty,floor,dir,color){
- if(!pixelSkillAtlas.complete||!pixelSkillAtlas.naturalWidth)return false;
- const row=pixelSkillRows[fx.key];if(row===undefined)return false;
- const frame=Math.min(7,Math.floor(p*8));
- const targetX=fx.hit?tx:tx+dir*42;
- const projectile=['fire','ice','spirit','turret-shot'].includes(fx.key);
- let x=targetX,y=ty-56,size=112,flip=dir<0;
- if(projectile){const q=p<.72?p/.72:1;x=ax+(targetX-ax)*q;y=ay-78-Math.sin(Math.min(1,q)*Math.PI)*36;}
- else if(['mine','power','struggle'].includes(fx.key)){x=targetX;y=floor-82;}
- else if(['turret'].includes(fx.key)){x=ax;y=floor-100;size=104;}
- else if(['heal','reinforce','counter','parry'].includes(fx.key)){x=ax;y=ay-102;size=112;}
- else if(fx.key==='poison'||fx.key==='poison-tick'){x=targetX;y=ty-94;size=124;}
- else if(fx.key==='thunder'){x=targetX;y=ty-115;size=136;}
- else if(fx.key==='steal'){x=tx+(ax-tx)*Math.min(1,p/.85);y=ty-88-Math.sin(p*Math.PI)*28;}
- else if(['swing','aura','rage','chain','shadow','counter-hit'].includes(fx.key)){x=targetX;y=ty-70;size=126;}
- // Misses still show the skill travelling and fading at its miss point.
- const fade=fx.hit?1:(p>.76?Math.max(.18,1-(p-.76)/.24):1);
- drawPixelSkillFrame(ctx,row,frame,x-size/2,y-size/2,size,fade,flip);
- if(fx.hit&&p>.58){
-  const impactFrame=Math.min(7,Math.floor(((p-.58)/.42)*8));
-  drawPixelSkillFrame(ctx,fx.blocked?15:14,impactFrame,tx-48,ty-58,96,Math.max(0,1-(p-.58)*.55),false);
- }
- return true;
+ // VFX refresh: use the skill-specific animated renderer below instead
+ // of the legacy 8-frame atlas. Combat outcomes remain unchanged.
+ return false;
 }
 
 function vfxImpactBurst(ctx,x,y,p,color,blocked=false){
@@ -1126,7 +1107,9 @@ function renderBattleVfx(now){
  for(let fxIndex=0;fxIndex<battleVfxActive.length;fxIndex++){
   const fx=battleVfxActive[fxIndex];
   const raw=Math.max(0,Math.min(1,(now-fx.start)/fx.duration));if(raw>=1)continue;battleVfxActive[activeCount++]=fx;
-  const p=raw,ax=fx.attackerSide==='player'?layout.ax:layout.tx,tx=fx.defenderSide==='player'?layout.ax:layout.tx;
+  // Sample every skill animation as 20 distinct frames (0–19).
+  const frameIndex=Math.min(19,Math.floor(raw*20));
+  const p=frameIndex/19,ax=fx.attackerSide==='player'?layout.ax:layout.tx,tx=fx.defenderSide==='player'?layout.ax:layout.tx;
   const ay=fx.attackerSide==='player'?layout.ay:layout.ty,ty=fx.defenderSide==='player'?layout.ay:layout.ty;
   const floor=layout.floor,dir=tx>=ax?1:-1;
   const color=fx.blocked?'#8bd7ff':(battleVfxColors[fx.key]||'#fff0b1');
