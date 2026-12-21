@@ -3,25 +3,30 @@
 window.DICE_RPG_SERVER_URL = 'https://dice-rpg-online.onrender.com';
 window.DICE_RPG_API_URL = 'https://dice-rpg-api.2620823.workers.dev';
 
-// Define the core battle HUD renderer in the same global script scope as the
-// battle engine. beginBattle() calls refresh() before renderSkills(); keeping
-// this function available before that call prevents initialization from aborting.
+// Shared combat HUD renderer. The game state (P, E, turn, active, gameMode)
+// is created by the main classic script and is read only when refresh runs.
 function refresh() {
-  if (typeof P === 'undefined' || typeof E === 'undefined' || !P || !E) return;
-  const number = value => Number.isFinite(Number(value)) ? Number(value) : 0;
+  const byId = id => document.getElementById(id);
+  const number = value => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  const format = value => typeof fmt === 'function'
+    ? fmt(number(value))
+    : String(Number(number(value).toFixed(3)));
   const setText = (id, value) => {
-    const node = document.getElementById(id);
+    const node = byId(id);
     if (node) node.textContent = value;
   };
   const setBar = (id, current, maximum) => {
-    const node = document.getElementById(id);
+    const node = byId(id);
     if (!node) return;
     const max = Math.max(0, number(maximum));
     const value = Math.max(0, Math.min(max, number(current)));
-    node.style.width = (max ? value / max * 100 : 0) + '%';
+    node.style.width = (max > 0 ? value / max * 100 : 0) + '%';
   };
   const renderStatuses = (id, actor) => {
-    const root = document.getElementById(id);
+    const root = byId(id);
     if (!root) return;
     root.replaceChildren();
     const entries = [];
@@ -37,41 +42,78 @@ function refresh() {
       root.appendChild(chip);
     }
   };
-  const cardText = actor => [
-    actor.name + ' · ' + actor.cls,
-    'HP ' + fmt(number(actor.hp)) + ' / ' + fmt(number(actor.maxHp)),
-    'SP ' + fmt(number(actor.sp)) + ' / 20',
-    '근력 ' + fmt(number(actor.str)) + ' · 지능 ' + fmt(number(actor.int)) +
-      ' · 방어력 ' + fmt(number(actor.def))
-  ].join('\\n');
 
-  setText('playerHpName', P.name || 'PLAYER');
-  setText('enemyHpName', E.name || 'RIVAL');
-  setText('playerHpText', fmt(number(P.hp)) + ' / ' + fmt(number(P.maxHp)));
-  setText('enemyHpText', fmt(number(E.hp)) + ' / ' + fmt(number(E.maxHp)));
-  setText('playerSpText', fmt(number(P.sp)) + ' / 20');
-  setText('enemySpText', fmt(number(E.sp)) + ' / 20');
-  setBar('playerHpFill', P.hp, P.maxHp);
-  setBar('enemyHpFill', E.hp, E.maxHp);
-  setBar('playerSpFill', P.sp, 20);
-  setBar('enemySpFill', E.sp, 20);
+  if (typeof P === 'undefined' || typeof E === 'undefined' || !P || !E) {
+    setText('playerHpName', 'PLAYER');
+    setText('enemyHpName', 'RIVAL');
+    setText('playerHpText', '— / —');
+    setText('enemyHpText', '— / —');
+    setText('playerSpText', '— / 20');
+    setText('enemySpText', '— / 20');
+    setText('playerCard', '캐릭터 정보 대기 중');
+    setText('enemyCard', '캐릭터 정보 대기 중');
+    for (const id of ['playerStatus', 'enemyStatus']) {
+      const node = byId(id);
+      if (node) node.replaceChildren();
+    }
+    setBar('playerHpFill', 0, 1);
+    setBar('enemyHpFill', 0, 1);
+    setBar('playerSpFill', 0, 20);
+    setBar('enemySpFill', 0, 20);
+    return;
+  }
+
+  const playerMaxHp = Math.max(1, number(P.maxHp ?? P.hp));
+  const enemyMaxHp = Math.max(1, number(E.maxHp ?? E.hp));
+  const playerHp = Math.max(0, Math.min(playerMaxHp, number(P.hp)));
+  const enemyHp = Math.max(0, Math.min(enemyMaxHp, number(E.hp)));
+  const playerSp = Math.max(0, Math.min(20, number(P.sp)));
+  const enemySp = Math.max(0, Math.min(20, number(E.sp)));
+
+  setText('playerHpName', P.name || P.cls || 'PLAYER');
+  setText('enemyHpName', E.name || E.cls || 'RIVAL');
+  setText('playerHpText', format(playerHp) + ' / ' + format(playerMaxHp));
+  setText('enemyHpText', format(enemyHp) + ' / ' + format(enemyMaxHp));
+  setText('playerSpText', format(playerSp) + ' / 20');
+  setText('enemySpText', format(enemySp) + ' / 20');
+  setBar('playerHpFill', playerHp, playerMaxHp);
+  setBar('enemyHpFill', enemyHp, enemyMaxHp);
+  setBar('playerSpFill', playerSp, 20);
+  setBar('enemySpFill', enemySp, 20);
   renderStatuses('playerStatus', P);
   renderStatuses('enemyStatus', E);
+
+  const cardText = actor => [
+    (actor.name || '전투원') + ' · ' + (actor.cls || '직업 미상'),
+    'HP ' + format(actor.hp) + ' / ' + format(actor.maxHp ?? actor.hp),
+    'SP ' + format(actor.sp) + ' / 20',
+    '근력 ' + format(actor.str) + ' · 지능 ' + format(actor.int) +
+      ' · 방어력 ' + format(actor.def)
+  ].join('\n');
   setText('playerCard', cardText(P));
   setText('enemyCard', cardText(E));
+
   if (typeof turn !== 'undefined') {
     const side = typeof friendCurrentSide !== 'undefined' ? friendCurrentSide : 'player';
     const mode = typeof gameMode !== 'undefined' ? gameMode : 'ai';
     setText('turnLabel', !active ? '전투 종료' :
-      mode === 'friend' ? turn + '턴 · ' + (side === 'enemy' ? '플레이어 2' : '플레이어 1') + ' 선택 차례' :
-      turn + '턴 · 플레이어 차례');
+      mode === 'friend'
+        ? turn + '턴 · ' + (side === 'enemy' ? '플레이어 2' : '플레이어 1') + ' 선택 차례'
+        : turn + '턴 · 플레이어 차례');
   }
+
+  const skillButton = byId('openSkillModal');
+  if (skillButton) skillButton.disabled = !active;
+  const miniButton = byId('skillToggleMini');
+  if (miniButton) miniButton.disabled = !active;
+  const equipmentButton = byId('openEquipmentModal');
+  if (equipmentButton) equipmentButton.disabled = !active;
 }
 
-// Load multiplayer fixes and friend UI after the page scripts initialize.
+// Load the compatibility layer before the multiplayer and friend controllers.
 document.addEventListener('DOMContentLoaded', () => {
   const battleUi = document.createElement('script');
-  battleUi.src = './battle-ui-fix.js';
+  battleUi.src = './battle-ui-fix.js?v=20261221-battle-fix-2';
   battleUi.onload = loadOnlineFixes;
   battleUi.onerror = () => {
     console.error('DICE RPG: battle-ui-fix.js를 불러오지 못했습니다.');
@@ -82,10 +124,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function loadOnlineFixes() {
   const fixes = document.createElement('script');
-  fixes.src = './online-fixes.js';
+  fixes.src = './online-fixes.js?v=20261221-battle-fix-2';
   fixes.onload = () => {
     const friends = document.createElement('script');
-    friends.src = './friend-system.js';
+    friends.src = './friend-system.js?v=20261221-battle-fix-2';
     document.body.appendChild(friends);
   };
   fixes.onerror = () => console.error('DICE RPG: online-fixes.js를 불러오지 못했습니다.');
