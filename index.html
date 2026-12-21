@@ -457,6 +457,13 @@ body{background:radial-gradient(ellipse at 50% -15%,#263c59 0%,#101a2a 42%,#080d
 </style><script src="./online-config.js"></script>
 <script src="https://cdn.socket.io/4.8.1/socket.io.min.js" crossorigin="anonymous"></script>
 <style id="vfx-no-forced-reflow">#fx.vfx-wa{animation:none!important}</style>
+<style id="class-picker-sprite-visibility-fix">
+#classRoster .class-roster-art img,
+.class-detail-portrait img{
+ display:block!important;visibility:visible!important;opacity:1!important;
+ image-rendering:pixelated!important;object-fit:contain!important;object-position:center bottom!important;
+}
+</style>
 </head><body>
 <section id="homeScreen" class="intro-screen">
   <div class="intro-card">
@@ -700,6 +707,33 @@ let diceRollCount=0,friendSetupStep=0,friendRollCounts={player:0,enemy:0};
 function canEditCurrentSetup(){if(gameMode==='friend')return (friendSetupStep===0&&friendRollCounts.player<3)||(friendSetupStep===2&&friendRollCounts.enemy<3);return diceRollCount<3;}
 const loadoutChoices={player:{},enemy:{}};
 const loadoutItems={none:{label:'선택 안 함',description:'무기와 소모 아이템을 소지하지 않습니다.'},bigApple:{label:'큰사과',description:'1회용 · 스킬 사용 후 HP가 최대치의 절반 이하이면 자동으로 최대 HP의 1/4 회복.'},energyDrink:{label:'에너지 드링크',description:'1회용 · SP가 최대치 미만일 때 장비칸에서 사용 가능. 1턴 소모, SP 최대 6 회복.'},recycleBadge:{label:'리사이클 뱃지',description:'1회용 · 지속 피해 효과를 처음 받는 순간 자동으로 해당 효과를 무효화.'},smokeBomb:{label:'연막탄',description:'1회용 · 다음에 받는 공격 1회의 명중률 -10%p. 공격을 받으면 자동 발동.'},fogLens:{label:'안개렌즈',description:'안개숲에서 받는 명중률 -10%p 페널티를 무효화. 다른 전장에서는 효과 없음.'},allGoggles:{label:'만능고글',description:'1회용 · 험난한 사막의 모래바람 피해를 1회 무효화.'}};
+function getLoadout(side,cls){
+ const cfg=classes[cls]||{};
+ const sideChoices=loadoutChoices[side]||{};
+ return Object.prototype.hasOwnProperty.call(sideChoices,cls)?sideChoices[cls]:(cfg.weaponName?'weapon':'none');
+}
+function applyLoadout(actor,side){
+ const cfg=classes[actor.cls]||{};
+ const choice=getLoadout(side,actor.cls);
+ actor.loadoutChoice=choice;
+ actor.weapon=choice==='weapon'?(cfg.weapon||0):0;
+ actor.weaponName=choice==='weapon'?(cfg.weaponName||'무기 없음'):'';
+ actor.item=choice!=='weapon'&&choice!=='none'&&Object.prototype.hasOwnProperty.call(loadoutItems,choice)?choice:null;
+ return actor;
+}
+function makeChar(name,cls,side='player'){
+ const cfg=classes[cls];
+ if(!cfg)throw new Error('알 수 없는 직업입니다: '+cls);
+ const stats=rollStats();
+ const actor={
+  name,cls,...stats,hp:stats.hp,maxHp:stats.hp,sp:stats.sp??20,
+  defBonus:cfg.armorDef||0,weapon:0,weaponName:'',
+  thorns:cfg.thorns||0,guard:false,curse:cfg.armorName==='마법사의 로브',
+  turret:0,poison:0,chain:0,counter:false,healUsed:false,
+  damageDealt:0,damageReceived:0,skillsUsed:[],itemSpent:false,itemSpentKey:null
+ };
+ return applyLoadout(actor,side);
+}
 function spendItem(actor,key){actor.item=null;actor.itemSpent=true;actor.itemSpentKey=key;}
 function useEnergyDrink(actor){
  if(!actor||actor.item!=='energyDrink'||actor.sp>=20)return false;
@@ -1293,7 +1327,7 @@ function drawSprite(id,cls){
  if(!el||!spriteAssets[key])return false;
  el.alt=cls+' 캐릭터 도트 스프라이트';el.decoding='async';
  const side=id==='playerPixels'?'player':id==='enemyPixels'?'enemy':'';
- if(!side){const nextSrc=spriteAssets[key];if(el.src!==nextSrc){el.src=nextSrc;if(typeof el.decode==='function')el.decode().catch(()=>{});}return true;}
+ if(!side){const nextSrc=spriteAssets[key];el.loading='eager';el.decoding='async';el.style.display='block';el.style.visibility='visible';if(el.src!==nextSrc||(el.complete&&!el.naturalWidth)){el.src=nextSrc;if(typeof el.decode==='function')el.decode().catch(()=>{});}return true;}
  // Keep the original pixel sprite as a visible fallback beneath the animated canvas.
  // This guarantees that the character remains visible even if canvas frame loading fails.
  const nextSrc=spriteAssets[key];
@@ -1412,7 +1446,7 @@ function renderSkillHelp(){const root=$('skillHelpList');if(!root||root.dataset.
     const card=document.createElement('button');card.type='button';card.className='class-roster-card';card.dataset.class=cls;card.setAttribute('aria-pressed','false');
     const marker=document.createElement('span');marker.className='class-roster-marker';marker.hidden=true;
     const art=document.createElement('span');art.className='class-roster-art';
-    const img=document.createElement('img');img.alt=cls+' 도트 캐릭터';img.decoding='async';img.loading='lazy';img.fetchPriority='low';img.src=spriteAssets[key];
+    const img=document.createElement('img');img.alt=cls+' 도트 캐릭터';img.decoding='async';img.loading='eager';img.fetchPriority='auto';img.src=spriteAssets[key];if(typeof img.decode==='function')img.decode().catch(()=>{});
     const name=document.createElement('span');name.className='class-roster-name';name.textContent=cls;
     const role=document.createElement('span');role.className='class-roster-role';role.textContent=({검사:'SWORD',마법사:'ARCANE',기술자:'ENGINEER',격투가:'FIGHTER',도적:'ROGUE'})[cls]||'CLASS';
     art.append(img);card.append(marker,art,name,role);
@@ -1434,7 +1468,12 @@ function renderSkillHelp(){const root=$('skillHelpList');if(!root||root.dataset.
    $('classLoadoutDescription').textContent=options.find(o=>o.value===valid)?.description||'';
   }
   function refreshClassPreviews(){
-   buildClassRoster();
+ buildClassRoster();
+ const roster=$('classRoster');
+ if(roster)for(const image of roster.querySelectorAll('.class-roster-art img')){
+  image.loading='eager';image.decoding='async';image.style.visibility='visible';
+  if(typeof image.decode==='function')image.decode().catch(()=>{});
+ }
    const select=activeClassSelect();const cls=select&&select.value;const cfg=classes[cls];if(!cfg)return;
    const playerTab=$('pickPlayerTab'),enemyTab=$('pickEnemyTab');
    playerTab.classList.toggle('active',classPickerSide==='player');playerTab.setAttribute('aria-selected',String(classPickerSide==='player'));
