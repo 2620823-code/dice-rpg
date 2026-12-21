@@ -1,0 +1,92 @@
+name: Integrate padded 20-frame VFX atlas
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'assets/vfx/skill-vfx-atlas.png'
+      - 'assets/vfx/skill-vfx-atlas-manifest.json'
+      - '.github/workflows/integrate-20frame-vfx.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace renderer and map each skill to the correct source row
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("index.html")
+          s=p.read_text(encoding="utf-8")
+          start=s.find("// New 20-skill / 20-frame transparent SVG sprite atlas.")
+          end=s.find("\n\nfunction vfxImpactBurst", start)
+          if start < 0 or end < 0:
+              raise SystemExit("VFX renderer anchors not found; refusing unsafe patch.")
+          new="""// 20-skill / 20-frame atlas. Each source frame is a 256x256 transparent cell.
+          const skillVfxAtlas=new Image();
+          skillVfxAtlas.decoding='async';
+          skillVfxAtlas.src='assets/vfx/skill-vfx-atlas.png';
+          const skillVfxRows=Object.freeze({
+           swing:0,aura:1,rage:2,fire:3,thunder:4,ice:5,spirit:6,chain:7,power:8,
+           counter:9,'counter-hit':9,mine:10,turret:11,'turret-shot':11,reinforce:12,
+           taser:13,shadow:14,poison:15,'poison-tick':15,steal:16,parry:17,struggle:18,heal:19
+          });
+          const pixelSkillRows={swing:0,aura:0,rage:1,chain:2,power:3,struggle:3,shadow:4,'counter-hit':0,fire:5,thunder:6,ice:7,mine:8,turret:9,'turret-shot':5,poison:10,'poison-tick':10,heal:11,reinforce:12,taser:6,counter:12,parry:12,steal:13};
+          function drawPixelSkillFrame(ctx,row,frame,x,y,size=104,alpha=1,flip=false){
+           if(!pixelSkillAtlas.complete||!pixelSkillAtlas.naturalWidth)return false;
+           const f=Math.max(0,Math.min(7,frame|0));
+           ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,alpha));ctx.imageSmoothingEnabled=false;
+           if(flip){ctx.translate(x+size/2,y);ctx.scale(-1,1);ctx.drawImage(pixelSkillAtlas,f*48,row*48,48,48,-size/2,0,size,size)}
+           else ctx.drawImage(pixelSkillAtlas,f*48,row*48,48,48,x,y,size,size);
+           ctx.restore();return true;
+          }
+          function drawPixelSkillFx(ctx,fx,p,ax,tx,ay,ty,floor,dir,color){
+           if(!skillVfxAtlas.complete||!skillVfxAtlas.naturalWidth)return false;
+           const row=skillVfxRows[fx.key];if(row===undefined)return false;
+           const cell=256;
+           const frame=Math.max(0,Math.min(19,Math.floor(Math.max(0,Math.min(1,p))*20)));
+           const projectile=['fire','thunder','ice','spirit','steal','turret-shot'].includes(fx.key);
+           const selfTarget=battleVfxSelfTargetKeys.has(fx.key);
+           const travel=projectile?vfxEase(Math.min(1,Math.max(0,(p-.12)/.72))):0;
+           let x=projectile?ax+(tx-ax)*travel:(selfTarget?ax:tx);
+           let y=projectile?(ay-36)+(ty-28-(ay-36))*travel:(fx.key==='mine'?floor-64:(selfTarget?ay-76:ty-88));
+           const baseSize=fx.key==='mine'?184:(projectile?160:184);
+           const edgePad=8;
+           const viewW=Math.max(1,battleVfxWidth||ctx.canvas?.clientWidth||ctx.canvas?.width||baseSize);
+           const viewH=Math.max(1,battleVfxHeight||ctx.canvas?.clientHeight||ctx.canvas?.height||baseSize);
+           const size=Math.min(baseSize,Math.max(48,viewW-edgePad*2),Math.max(48,viewH-edgePad*2));
+           if(viewW>size)x=Math.max(size/2+edgePad,Math.min(viewW-size/2-edgePad,x));
+           if(viewH>size)y=Math.max(size/2+edgePad,Math.min(viewH-size/2-edgePad,y));
+           const alpha=frame>17?Math.max(.18,1-(frame-17)*.24):1;
+           ctx.save();ctx.globalAlpha=alpha;ctx.imageSmoothingEnabled=false;
+           ctx.drawImage(skillVfxAtlas,frame*cell,row*cell,cell,cell,x-size/2,y-size/2,size,size);
+           ctx.restore();
+           return true;
+          }"""
+          s=s[:start]+new+s[end:]
+          if "Math.min(19" not in s or "frame*cell,row*cell,cell,cell" not in s:
+              raise SystemExit("20-frame renderer verification failed.")
+          p.write_text(s,encoding="utf-8")
+          print("Installed 20x20 / 256px VFX renderer and corrected skill-row map.")
+          PY
+      - name: Validate inline JavaScript and commit
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          s=Path("index.html").read_text(encoding="utf-8")
+          blocks=re.findall(r"<script(?![^>]*\\bsrc=)[^>]*>(.*?)</script>",s,re.S|re.I)
+          for i,b in enumerate(blocks):
+              Path(f"/tmp/vfx-inline-{i}.js").write_text(b,encoding="utf-8")
+          print(f"Extracted {len(blocks)} inline script blocks.")
+          PY
+          for file in /tmp/vfx-inline-*.js; do node --check "$file"; done
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          if git diff --cached --quiet; then echo "Renderer already current"; exit 0; fi
+          git commit -m "Wire game skills to padded 20-frame VFX atlas"
+          git push
