@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Remove label column and rebuild clean 17-frame rows
+      - name: Remove the remaining label strip and align the frame count
         run: |
           set -euo pipefail
           python -m pip install --quiet pillow
@@ -29,54 +29,36 @@ jobs:
 
           atlas_path = Path("assets/vfx/skill-vfx-atlas.png")
           atlas = Image.open(atlas_path).convert("RGBA")
-          if atlas.size != (1152, 1280):
-              raise SystemExit(f"Unexpected atlas dimensions: {atlas.size}; expected 1152x1280")
-
-          # Remove the remaining label strip at the left of every animation row.
-          clean = Image.new("RGBA", (1088, 1280), (0, 0, 0, 0))
+          if atlas.size != (1088, 1280):
+              raise SystemExit(f"Unexpected atlas dimensions: {atlas.size}; expected 1088x1280")
+          # The source rows reserve four 64px columns for their labels.
+          # The previous pass removed three; remove the last contaminated column.
+          clean = Image.new("RGBA", (1024, 1280), (0, 0, 0, 0))
           for row in range(20):
-              clean.paste(atlas.crop((64, row * 64, 1152, (row + 1) * 64)), (0, row * 64))
+              clean.paste(atlas.crop((64, row * 64, 1088, (row + 1) * 64)), (0, row * 64))
           clean.save(atlas_path, optimize=True)
 
           html_path = Path("index.html")
           html = html_path.read_text(encoding="utf-8")
-          old_map = "const skillVfxRows=Object.freeze({swing:1,aura:0,rage:2,chain:7,power:8,struggle:2,shadow:15,'counter-hit':18,fire:3,thunder:4,ice:5,mine:11,turret:12,'turret-shot':12,spirit:6,poison:16,'poison-tick':16,heal:19,reinforce:13,counter:18,parry:18,steal:17,taser:14});"
-          new_map = "const skillVfxRows=Object.freeze({swing:0,aura:1,rage:2,chain:7,power:8,struggle:9,shadow:15,'counter-hit':18,fire:3,thunder:4,ice:5,mine:10,turret:11,'turret-shot':11,spirit:6,poison:16,'poison-tick':16,heal:19,reinforce:13,counter:12,parry:18,steal:17,taser:14});"
-          if html.count(old_map) != 1:
-              raise SystemExit("Current skill row map did not match exactly.")
-          html = html.replace(old_map, new_map, 1)
-
-          old_frame = "const frame=Math.max(0,Math.min(17,Math.floor(p*18)));"
-          new_frame = "const frame=Math.max(0,Math.min(16,Math.floor(p*17)));"
-          if html.count(old_frame) != 1:
-              raise SystemExit("Current frame calculation did not match exactly.")
-          html = html.replace(old_frame, new_frame, 1)
-
-          old_bounds = "\n".join([
-              " const canvas=ctx.canvas;",
-              " const edgePad=8;",
-              " const maxW=Math.max(48,(canvas?.width||baseSize)-edgePad*2);",
-              " const maxH=Math.max(48,(canvas?.height||baseSize)-edgePad*2);",
-              " const size=Math.min(baseSize,maxW,maxH);",
-              " if(canvas?.width>size)x=Math.max(size/2+edgePad,Math.min(canvas.width-size/2-edgePad,x));",
-              " if(canvas?.height>size)y=Math.max(size/2+edgePad,Math.min(canvas.height-size/2-edgePad,y));"
-          ])
-          new_bounds = "\n".join([
-              "const edgePad=8;",
-              " const viewW=Math.max(1,battleVfxWidth||ctx.canvas?.clientWidth||ctx.canvas?.width||baseSize);",
-              " const viewH=Math.max(1,battleVfxHeight||ctx.canvas?.clientHeight||ctx.canvas?.height||baseSize);",
-              " const size=Math.min(baseSize,Math.max(48,viewW-edgePad*2),Math.max(48,viewH-edgePad*2));",
-              " if(viewW>size)x=Math.max(size/2+edgePad,Math.min(viewW-size/2-edgePad,x));",
-              " if(viewH>size)y=Math.max(size/2+edgePad,Math.min(viewH-size/2-edgePad,y));"
-          ])
-          if html.count(old_bounds) != 1:
-              raise SystemExit("Current canvas bounds block did not match exactly.")
-          html = html.replace(old_bounds, new_bounds, 1)
-          html = html.replace("// Sample every skill animation as 20 distinct frames (0–19).",
-                              "// Keep 20 timeline samples while drawing the 17 clean source frames.", 1)
+          expected_map = "const skillVfxRows=Object.freeze({swing:0,aura:1,rage:2,chain:7,power:8,struggle:9,shadow:15,'counter-hit':18,fire:3,thunder:4,ice:5,mine:10,turret:11,'turret-shot':11,spirit:6,poison:16,'poison-tick':16,heal:19,reinforce:13,counter:12,parry:18,steal:17,taser:14});"
+          if html.count(expected_map) != 1:
+              raise SystemExit("The corrected per-skill map is missing or duplicated.")
+          old_frame = "const frame=Math.max(0,Math.min(16,Math.floor(p*17)));"
+          new_frame = "const frame=Math.max(0,Math.min(15,Math.floor(p*16)));"
+          if html.count(old_frame) == 1:
+              html = html.replace(old_frame, new_frame, 1)
+          elif html.count(new_frame) != 1:
+              raise SystemExit("The frame calculation is not in the expected state.")
+          if "viewW-size/2-edgePad" not in html or "viewH-size/2-edgePad" not in html:
+              raise SystemExit("The canvas-boundary correction is missing.")
+          html = html.replace(
+              "// Keep 20 timeline samples while drawing the 17 clean source frames.",
+              "// Keep 20 timeline samples while drawing the 16 clean source frames.",
+              1
+          )
           html_path.write_text(html, encoding="utf-8")
-          print("Clean atlas: 1088x1280, 17 frames x 20 rows.")
-          print("Updated per-skill mapping and canvas bounds.")
+          print("Clean atlas: 1024x1280, 16 frames x 20 rows.")
+          print("Verified corrected skill mapping and canvas-boundary logic.")
           PY
       - name: Validate atlas, renderer, and JavaScript
         run: |
@@ -86,13 +68,13 @@ jobs:
           from PIL import Image
           import re
           im=Image.open("assets/vfx/skill-vfx-atlas.png")
-          assert im.size == (1088, 1280), im.size
+          assert im.size == (1024, 1280), im.size
           html=Path("index.html").read_text(encoding="utf-8")
-          assert "const frame=Math.max(0,Math.min(16,Math.floor(p*17)));" in html
+          assert "const frame=Math.max(0,Math.min(15,Math.floor(p*16)));" in html
           assert "swing:0,aura:1,rage:2" in html
           assert "struggle:9" in html and "mine:10,turret:11" in html
           assert "viewW-size/2-edgePad" in html and "viewH-size/2-edgePad" in html
-          blocks=re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>",html,re.S|re.I)
+          blocks=re.findall(r"<script(?![^>]*\\bsrc=)[^>]*>(.*?)</script>",html,re.S|re.I)
           if not blocks:
               raise SystemExit("No inline JavaScript blocks found.")
           for i,block in enumerate(blocks):
@@ -105,8 +87,8 @@ jobs:
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git config user.email '41898282+users.noreply.github.com'
           git add index.html assets/vfx/skill-vfx-atlas.png
           git diff --cached --quiet && exit 0
-          git commit -m 'Remove VFX labels and correct skill animation rows'
+          git commit -m 'Remove remaining VFX labels and align animation frames'
           git push
