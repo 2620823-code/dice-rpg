@@ -1054,7 +1054,7 @@ pixelSkillAtlas.src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAYAAAAMACAYAA
 const skillVfxAtlas=new Image();
 skillVfxAtlas.decoding='async';
 skillVfxAtlas.src='assets/vfx/skill-vfx-atlas.png';
-const skillVfxRows=Object.freeze({swing:1,aura:0,rage:2,chain:7,power:8,struggle:2,shadow:15,'counter-hit':18,fire:3,thunder:4,ice:5,mine:11,turret:12,'turret-shot':12,spirit:6,poison:16,'poison-tick':16,heal:19,reinforce:13,counter:18,parry:18,steal:17,taser:14});
+const skillVfxRows=Object.freeze({swing:0,aura:1,rage:2,chain:7,power:8,struggle:9,shadow:15,'counter-hit':18,fire:3,thunder:4,ice:5,mine:10,turret:11,'turret-shot':11,spirit:6,poison:16,'poison-tick':16,heal:19,reinforce:13,counter:12,parry:18,steal:17,taser:14});
 const pixelSkillRows={swing:0,aura:0,rage:1,chain:2,power:3,struggle:3,shadow:4,'counter-hit':0,fire:5,thunder:6,ice:7,mine:8,turret:9,'turret-shot':5,poison:10,'poison-tick':10,heal:11,reinforce:12,taser:6,counter:12,parry:12,steal:13};
 function drawPixelSkillFrame(ctx,row,frame,x,y,size=104,alpha=1,flip=false){
  if(!pixelSkillAtlas.complete||!pixelSkillAtlas.naturalWidth)return false;
@@ -1067,20 +1067,19 @@ function drawPixelSkillFrame(ctx,row,frame,x,y,size=104,alpha=1,flip=false){
 function drawPixelSkillFx(ctx,fx,p,ax,tx,ay,ty,floor,dir,color){
  if(!skillVfxAtlas.complete||!skillVfxAtlas.naturalWidth)return false;
  const row=skillVfxRows[fx.key];if(row===undefined)return false;
- const frame=Math.max(0,Math.min(17,Math.floor(p*18)));
+ const frame=Math.max(0,Math.min(16,Math.floor(p*17)));
  const projectile=['fire','thunder','ice','spirit','steal','turret-shot'].includes(fx.key);
  const selfTarget=battleVfxSelfTargetKeys.has(fx.key);
  const travel=projectile?vfxEase(Math.min(1,Math.max(0,(p-.12)/.72))):0;
  let x=projectile?ax+(tx-ax)*travel:(selfTarget?ax:tx);
  let y=projectile?(ay-36)+(ty-28-(ay-36))*travel:(fx.key==='mine'?floor-64:(selfTarget?ay-76:ty-88));
  const baseSize=fx.key==='mine'?184:(projectile?160:184);
- const canvas=ctx.canvas;
- const edgePad=8;
- const maxW=Math.max(48,(canvas?.width||baseSize)-edgePad*2);
- const maxH=Math.max(48,(canvas?.height||baseSize)-edgePad*2);
- const size=Math.min(baseSize,maxW,maxH);
- if(canvas?.width>size)x=Math.max(size/2+edgePad,Math.min(canvas.width-size/2-edgePad,x));
- if(canvas?.height>size)y=Math.max(size/2+edgePad,Math.min(canvas.height-size/2-edgePad,y));
+const edgePad=8;
+ const viewW=Math.max(1,battleVfxWidth||ctx.canvas?.clientWidth||ctx.canvas?.width||baseSize);
+ const viewH=Math.max(1,battleVfxHeight||ctx.canvas?.clientHeight||ctx.canvas?.height||baseSize);
+ const size=Math.min(baseSize,Math.max(48,viewW-edgePad*2),Math.max(48,viewH-edgePad*2));
+ if(viewW>size)x=Math.max(size/2+edgePad,Math.min(viewW-size/2-edgePad,x));
+ if(viewH>size)y=Math.max(size/2+edgePad,Math.min(viewH-size/2-edgePad,y));
  const alpha=frame>16?Math.max(.18,1-(frame-16)*.24):1;
  ctx.save();ctx.globalAlpha=alpha;ctx.imageSmoothingEnabled=false;
  ctx.drawImage(skillVfxAtlas,frame*64,row*64,64,64,x-size/2,y-size/2,size,size);
@@ -1130,7 +1129,7 @@ function renderBattleVfx(now){
  for(let fxIndex=0;fxIndex<battleVfxActive.length;fxIndex++){
   const fx=battleVfxActive[fxIndex];
   const raw=Math.max(0,Math.min(1,(now-fx.start)/fx.duration));if(raw>=1)continue;battleVfxActive[activeCount++]=fx;
-  // Sample every skill animation as 20 distinct frames (0–19).
+  // Keep 20 timeline samples while drawing the 17 clean source frames.
   const frameIndex=Math.min(19,Math.floor(raw*20));
   const p=frameIndex/19,ax=fx.attackerSide==='player'?layout.ax:layout.tx,tx=fx.defenderSide==='player'?layout.ax:layout.tx;
   const ay=fx.attackerSide==='player'?layout.ay:layout.ty,ty=fx.defenderSide==='player'?layout.ay:layout.ty;
