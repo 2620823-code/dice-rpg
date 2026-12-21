@@ -816,8 +816,8 @@ function drawBattleFrame(battler,frame){
  const img=key&&battleAnimImageCache[key];
  if(!canvas||!img||!img.complete||!img.naturalWidth)return false;
  const ctx=canvas.getContext('2d');if(!ctx)return false;
- const value=Math.max(0,Math.min(3,Number(frame)||0));
- const f0=Math.floor(value),f1=Math.min(3,f0+1),blend=value-f0;
+ const value=Math.max(0,Math.min(7,Number(frame)||0));
+ const f0=Math.floor(value),f1=Math.min(7,f0+1),blend=value-f0;
  ctx.clearRect(0,0,384,204);ctx.imageSmoothingEnabled=false;ctx.save();
  if(battler.classList.contains('enemy')){ctx.translate(384,0);ctx.scale(-1,1);}
  // Fractional frame values blend adjacent hand-drawn poses, creating smooth in-between frames.
