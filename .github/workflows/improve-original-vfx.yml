@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/improve-original-vfx.yml'
-      - '.vfx-improve-trigger
+      - '.vfx-improve-trigger'
   workflow_dispatch:
 permissions:
   contents: write
@@ -17,7 +17,6 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
-          import re
           p = Path("index.html")
           s = p.read_text(encoding="utf-8")
           old = "const skillVfxRows=Object.freeze({swing:0,aura:1,rage:2,chain:3,power:4,struggle:5,shadow:6,'counter-hit':7,fire:8,thunder:9,ice:10,mine:11,turret:12,'turret-shot':12,spirit:13,poison:14,'poison-tick':14,heal:15,reinforce:16,counter:17,parry:18,steal:19,taser:9});"
