@@ -1,0 +1,42 @@
+{
+  "category": "non-combat currency and reward UI decorations",
+  "asset_count": 5,
+  "assets": [
+    {
+      "file": "row_09_asset_09.png",
+      "path": "assets/row_09_asset_09.png",
+      "width": 12,
+      "height": 11,
+      "category": "currency-reward-ui-decoration"
+    },
+    {
+      "file": "row_09_asset_12.png",
+      "path": "assets/row_09_asset_12.png",
+      "width": 15,
+      "height": 23,
+      "category": "currency-reward-ui-decoration"
+    },
+    {
+      "file": "row_09_asset_14.png",
+      "path": "assets/row_09_asset_14.png",
+      "width": 14,
+      "height": 22,
+      "category": "currency-reward-ui-decoration"
+    },
+    {
+      "file": "row_09_asset_16.png",
+      "path": "assets/row_09_asset_16.png",
+      "width": 11,
+      "height": 12,
+      "category": "currency-reward-ui-decoration"
+    },
+    {
+      "file": "row_09_asset_19.png",
+      "path": "assets/row_09_asset_19.png",
+      "width": 11,
+      "height": 11,
+      "category": "currency-reward-ui-decoration"
+    }
+  ],
+  "runtime_integrated": false
+}
