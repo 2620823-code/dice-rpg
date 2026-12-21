@@ -52,7 +52,7 @@ jobs:
               raise SystemExit("Current frame calculation did not match exactly.")
           html = html.replace(old_frame, new_frame, 1)
 
-          old_bounds = "\\n".join([
+          old_bounds = "\n".join([
               " const canvas=ctx.canvas;",
               " const edgePad=8;",
               " const maxW=Math.max(48,(canvas?.width||baseSize)-edgePad*2);",
@@ -61,7 +61,7 @@ jobs:
               " if(canvas?.width>size)x=Math.max(size/2+edgePad,Math.min(canvas.width-size/2-edgePad,x));",
               " if(canvas?.height>size)y=Math.max(size/2+edgePad,Math.min(canvas.height-size/2-edgePad,y));"
           ])
-          new_bounds = "\\n".join([
+          new_bounds = "\n".join([
               "const edgePad=8;",
               " const viewW=Math.max(1,battleVfxWidth||ctx.canvas?.clientWidth||ctx.canvas?.width||baseSize);",
               " const viewH=Math.max(1,battleVfxHeight||ctx.canvas?.clientHeight||ctx.canvas?.height||baseSize);",
