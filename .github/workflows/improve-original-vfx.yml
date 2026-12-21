@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/improve-original-vfx.yml'
+      - '.vfx-improve-trigger
   workflow_dispatch:
 permissions:
   contents: write
