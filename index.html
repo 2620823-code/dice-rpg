@@ -596,7 +596,7 @@ body{background:radial-gradient(ellipse at 50% -15%,#263c59 0%,#101a2a 42%,#080d
 <header><div class="tag">PLAYABLE PROTOTYPE · Ver 1.4 기준</div><h1>턴제 RPG 전투 테스트</h1><p>직업 선택 → 주사위 스탯 생성 → 턴제 전투. 전투 판정과 수치가 로그에 기록됩니다.</p></header>
 <section class="panel legacy-config"><h2>전투 설정</h2><div class="grid"><label>플레이어 직업<br><select id="playerClass"></select></label><label>상대 직업<br><select id="enemyClass"></select></label></div><div class="row" style="margin-top:12px"><button id="start">스탯 굴리고 전투 시작</button><span class="muted" id="status">아직 전투가 시작되지 않았습니다.</span></div></section>
 <section class="panel battle-panel"><div class="row spread"><h2>픽셀 전투 화면</h2><div class="row"><span class="tag">PIXEL BATTLE</span><button id="reset" disabled>전투 초기화</button></div></div><div class="arena" id="arena"><div class="arena-hud"><div class="arena-hp"><div class="hp-head"><span id="playerHpName">PLAYER</span><span class="hp-numbers" id="playerHpText">— / —</span></div><div class="hp-track"><div class="hp-fill" id="playerHpFill"></div></div><div class="sp-head"><span>SP</span><span id="playerSpText">— / 20</span></div><div class="sp-track"><div class="sp-fill" id="playerSpFill"></div></div><div class="status-row" id="playerStatus" aria-live="polite"></div></div><div class="arena-hp enemy-hud"><div class="hp-head"><span id="enemyHpName">RIVAL</span><span class="hp-numbers" id="enemyHpText">— / —</span></div><div class="hp-track"><div class="hp-fill" id="enemyHpFill"></div></div><div class="sp-head"><span>SP</span><span id="enemySpText">— / 20</span></div><div class="sp-track"><div class="sp-fill" id="enemySpFill"></div></div><div class="status-row" id="enemyStatus" aria-live="polite"></div></div></div><span class="arena-label">BATTLE FIELD</span><button type="button" id="skillToggleMini" class="skill-toggle-mini" aria-expanded="false" aria-controls="skillModal" disabled>기술창 열기</button><div class="floor"></div><div class="battler player" id="playerSprite"><img class="pixel-sprite" id="playerPixels" alt="플레이어 캐릭터 도트 스프라이트"><canvas class="fullbody-canvas" width="384" height="204" aria-label="플레이어 전신 동작"></canvas><span class="nameplate" id="playerName">PLAYER</span></div><div class="battler enemy" id="enemySprite"><img class="pixel-sprite" id="enemyPixels" alt="상대 캐릭터 도트 스프라이트"><canvas class="fullbody-canvas" width="384" height="204" aria-label="상대 전신 동작"></canvas><span class="nameplate" id="enemyName">ENEMY</span></div><canvas id="battleVfxCanvas" width="768" height="384" aria-hidden="true"></canvas><div class="fx" id="fx"></div></div><p class="muted">스킬별 전용 연출과 피해 숫자는 이 전투 화면에 표시됩니다.</p></section>
-<section class="panel action-panel"><div class="row spread"><h2>행동 선택</h2><span class="tag" id="turnLabel">전투 대기</span></div><div class="skill-launch-row"><button type="button" class="skill-launch" id="openSkillModal" aria-expanded="false" disabled>기술창 열기</button><button type="button" class="skill-launch equipment-launch" id="openEquipmentModal" aria-expanded="false" disabled>장비칸 열기</button><button type="button" class="skill-help-launch" id="openSkillHelp">기술 도움말</button><span class="muted" id="skillTurnHint">전투가 시작되면 기술창을 열 수 있습니다.</span></div><div class="notice" style="margin-top:10px">기술을 선택하면 설명과 사용 조건을 확인할 수 있습니다. 사용 버튼을 눌러야 기술이 실행됩니다.</div><button type="button" class="text-button result-reopen" id="reopenResult">전투 결과 다시 보기</button></section>
+<section class="panel action-panel"><div class="row spread"><h2>행동 선택</h2><span class="tag" id="turnLabel">전투 대기</span></div><div class="skill-launch-row"><button type="button" class="skill-launch" id="openSkillModal" aria-expanded="false" disabled>기술창 열기</button><button type="button" class="skill-launch equipment-launch" id="openEquipmentModal" aria-expanded="false" disabled>장비칸 열기</button><button type="button" class="skill-help-launch" id="openSkillHelp">기술 도움말</button><span class="muted" id="skillTurnHint"></span></div><button type="button" class="text-button result-reopen" id="reopenResult">전투 결과 다시 보기</button></section>
 <div class="modal-backdrop" id="skillModal" hidden><section class="skill-modal" role="dialog" aria-modal="false" aria-labelledby="skillModalTitle"><div class="modal-head"><h2 id="skillModalTitle">기술 선택</h2><button type="button" class="modal-close" id="closeSkillModal" aria-label="기술창 닫기">닫기</button></div><p class="muted" id="skillModalStatus">기술을 선택해 상세 설명을 확인하세요.</p><div id="skillButtons" class="skills"><span class="muted">전투를 시작하면 사용 가능한 기술이 표시됩니다.</span></div></section></div>
 <div class="modal-backdrop" id="equipmentModal" hidden><section class="skill-modal equipment-modal" role="dialog" aria-modal="false" aria-labelledby="equipmentModalTitle"><div class="modal-head"><h2 id="equipmentModalTitle">장비칸</h2><button type="button" class="modal-close" id="closeEquipmentModal" aria-label="장비창 닫기">닫기</button></div><div id="equipmentContent"></div></section></div>
 <div class="modal-backdrop friend-handoff" id="friendHandoff" hidden><section class="skill-modal handoff-card" role="dialog" aria-modal="true" aria-labelledby="handoffTitle"><div class="intro-kicker">PASS THE DEVICE</div><h2 id="handoffTitle">플레이어 1 선택 완료</h2><p id="handoffMessage" class="muted">기기를 플레이어 2에게 전달하세요.</p><button type="button" id="friendHandoffButton" class="primary-cta">플레이어 2 차례로 전환</button></section></div>
@@ -703,6 +703,7 @@ for(const id of ['playerClass','enemyClass']) for(const c of Object.keys(classes
 $('playerClass').value='격투가';$('enemyClass').value='검사';
 let P=null,E=null,turn=0,active=false,chainCount=0,turretTurns=0,poisonTurns=0,counterArmed=false;
 let gameMode='ai',friendCurrentSide='player',friendPendingActions={player:null,enemy:null};
+window.DICE_RPG_GET_BATTLE_STATE=()=>({P,E,turn,active,gameMode,friendCurrentSide});
 let diceRollCount=0,friendSetupStep=0,friendRollCounts={player:0,enemy:0};
 function canEditCurrentSetup(){if(gameMode==='friend')return (friendSetupStep===0&&friendRollCounts.player<3)||(friendSetupStep===2&&friendRollCounts.enemy<3);return diceRollCount<3;}
 const loadoutChoices={player:{},enemy:{}};
@@ -1511,13 +1512,18 @@ function renderSkillHelp(){const root=$('skillHelpList');if(!root||root.dataset.
   const select=document.createElement('button');select.type='button';select.className='skill';select.textContent=cost===null?label:`${label} · SP ${cost}`;
   select.setAttribute('aria-pressed','false');
   const detail=document.createElement('div');detail.className='skill-detail';detail.textContent=skillInfo[key]||'기술 설명이 아직 등록되지 않았습니다.';
-  const use=document.createElement('button');use.type='button';use.className='skill-use';use.textContent=disabled?'사용 불가':'선택 후 사용';use.disabled=disabled;
+  const use=document.createElement('button');use.type='button';use.className='skill-use';use.textContent=disabled?'사용 불가':'사용';use.disabled=disabled;
   const isSelected=selectedSkillKey===key;
   {const kind=SKILL_KIND[key]||'normal',labels=SKILL_KIND_LABEL[window.__diceRpgLang]||SKILL_KIND_LABEL.ko;select.dataset.kind=kind;select.dataset.cat=labels[kind];item.dataset.kind=kind;select.classList.toggle('unaffordable',!!disabled);}
   select.classList.toggle('selected',isSelected);select.setAttribute('aria-pressed',String(isSelected));
   detail.hidden=!isSelected;use.hidden=!isSelected;
-  select.onclick=()=>{selectedSkillKey=key;renderSkills()};
-  use.onclick=()=>{if(!disabled){closeSkillDrawer();handler()}};
+  select.onclick=()=>{
+   if(disabled){selectedSkillKey=key;renderSkills();return;}
+   selectedSkillKey=key;
+   closeSkillDrawer(true);
+   handler();
+  };
+  use.onclick=()=>{if(!disabled){closeSkillDrawer(true);handler()}};
   item.append(select,detail,use);wrap.append(item);
  }
  function renderSkills(){
@@ -1525,7 +1531,7 @@ function renderSkillHelp(){const root=$('skillHelpList');if(!root||root.dataset.
   $('openSkillModal').disabled=!active;
   const actor=gameMode==='friend'&&friendCurrentSide==='enemy'?E:P;
   const actorLabel=gameMode==='friend'?(friendCurrentSide==='player'?'플레이어 1':'플레이어 2'):'플레이어';
-  $('skillTurnHint').textContent=active?(gameMode==='friend'?`${turn}턴 · ${actorLabel} 선택 차례 · SP ${fmt(actor.sp)} / 20`:`현재 ${turn}턴 · SP ${fmt(P.sp)} / 20`):'전투가 시작되면 기술창을 열 수 있습니다.';
+  $('skillTurnHint').textContent=active?(gameMode==='friend'?`${turn}턴 · ${actorLabel} 선택 차례 · SP ${fmt(actor.sp)} / 20`:`현재 ${turn}턴 · SP ${fmt(P.sp)} / 20`):'';
   if(!active){selectedSkillKey=null;return}
   const entries=classes[actor.cls].skills.map(([name,cost,key])=>({name,cost,key,handler:()=>gameMode==='friend'?submitFriendAction(key,name,cost):playerAction(key,name,cost),disabled:actor.sp<cost}));
   entries.push({name:'이판사판',cost:null,key:'struggle',handler:()=>gameMode==='friend'?submitFriendAction('struggle','이판사판',0):playerAction('struggle','이판사판',0),disabled:false});
@@ -1533,7 +1539,8 @@ function renderSkillHelp(){const root=$('skillHelpList');if(!root||root.dataset.
   if(!entries.some(x=>x.key===selectedSkillKey))selectedSkillKey=entries[0]?.key||null;
   for(const entry of entries)addSkillItem(wrap,entry.name,entry.cost,entry.key,entry.handler,entry.disabled);
   $('skillModalTitle').textContent=gameMode==='friend'?`${actorLabel} · 기술 선택`:'기술 선택';
-  $('skillModalStatus').textContent=`${actor.name} · ${actor.cls} · 현재 SP ${fmt(actor.sp)} / 20 · 기술을 선택한 뒤 사용 버튼을 누르세요.`;
+  $('skillModalStatus').textContent=`${actor.name} · ${actor.cls} · 현재 SP ${fmt(actor.sp)} / 20`;
+  if(typeof refresh==='function')refresh();
  }
  function applyStageTurnEffects(){
  if(selectedStage!=='desert')return;

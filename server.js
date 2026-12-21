@@ -220,10 +220,18 @@ function ack(callback, value) {
   if (typeof callback === 'function') callback(value);
 }
 function validCharacter(value) {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    && Number.isFinite(Number(value.hp)) && Number.isFinite(Number(value.maxHp))
-    && Number.isFinite(Number(value.str)) && Number.isFinite(Number(value.int))
-    && typeof value.cls === 'string';
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const hp = Number(value.hp);
+  const maxHp = Number(value.maxHp);
+  const sp = Number(value.sp);
+  const str = Number(value.str);
+  const int = Number(value.int);
+  const def = Number(value.def);
+  return Number.isFinite(hp) && hp >= 0
+    && Number.isFinite(maxHp) && maxHp > 0 && hp <= maxHp
+    && Number.isFinite(sp) && sp >= 0 && sp <= 20
+    && Number.isFinite(str) && Number.isFinite(int) && Number.isFinite(def)
+    && typeof value.cls === 'string' && value.cls.length > 0;
 }
 
 io.on('connection', socket => {
