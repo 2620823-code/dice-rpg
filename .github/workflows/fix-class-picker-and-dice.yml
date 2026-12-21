@@ -1,0 +1,196 @@
+name: Restore class previews and dice character creation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/fix-class-picker-and-dice.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restore-class-and-dice:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore missing class-loadout and character factory functions
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("index.html")
+          html = path.read_text(encoding="utf-8")
+
+          if "function getLoadout(side,cls)" not in html:
+              marker = "function spendItem(actor,key){"
+              if html.count(marker) != 1:
+                  raise SystemExit("Could not locate unique loadout helper insertion point.")
+              helpers = """function getLoadout(side,cls){
+           const cfg=classes[cls]||{};
+           const sideChoices=loadoutChoices[side]||{};
+           return Object.prototype.hasOwnProperty.call(sideChoices,cls)?sideChoices[cls]:(cfg.weaponName?'weapon':'none');
+          }
+          function applyLoadout(actor,side){
+           const cfg=classes[actor.cls]||{};
+           const choice=getLoadout(side,actor.cls);
+           actor.loadoutChoice=choice;
+           actor.weapon=choice==='weapon'?(cfg.weapon||0):0;
+           actor.weaponName=choice==='weapon'?(cfg.weaponName||'무기 없음'):'';
+           actor.item=choice!=='weapon'&&choice!=='none'&&Object.prototype.hasOwnProperty.call(loadoutItems,choice)?choice:null;
+           return actor;
+          }
+          function makeChar(name,cls,side='player'){
+           const cfg=classes[cls];
+           if(!cfg)throw new Error('알 수 없는 직업입니다: '+cls);
+           const stats=rollStats();
+           const actor={
+            name,cls,...stats,hp:stats.hp,maxHp:stats.hp,sp:stats.sp??20,
+            defBonus:cfg.armorDef||0,weapon:0,weaponName:'',
+            thorns:cfg.thorns||0,guard:false,curse:cfg.armorName==='마법사의 로브',
+            turret:0,poison:0,chain:0,counter:false,healUsed:false,
+            damageDealt:0,damageReceived:0,skillsUsed:[],itemSpent:false,itemSpentKey:null
+           };
+           return applyLoadout(actor,side);
+          }
+          """
+              html = html.replace(marker, helpers + marker, 1)
+          elif "function applyLoadout(actor,side)" not in html or "function makeChar(name,cls,side='player')" not in html:
+              raise SystemExit("Only part of the loadout/character factory exists; refusing partial repair.")
+
+          old_img = "const img=document.createElement('img');img.alt=cls+' 도트 캐릭터';img.decoding='async';img.loading='lazy';img.fetchPriority='low';img.src=spriteAssets[key];"
+          new_img = "const img=document.createElement('img');img.alt=cls+' 도트 캐릭터';img.decoding='async';img.loading='eager';img.fetchPriority='auto';img.src=spriteAssets[key];if(typeof img.decode==='function')img.decode().catch(()=>{});"
+          if old_img in html:
+              html = html.replace(old_img,new_img,1)
+          elif new_img not in html:
+              raise SystemExit("Could not locate class roster sprite image creation code.")
+
+          old_draw = "if(!side){const nextSrc=spriteAssets[key];if(el.src!==nextSrc){el.src=nextSrc;if(typeof el.decode==='function')el.decode().catch(()=>{});}return true;}"
+          new_draw = "if(!side){const nextSrc=spriteAssets[key];el.loading='eager';el.decoding='async';el.style.display='block';el.style.visibility='visible';if(el.src!==nextSrc||(el.complete&&!el.naturalWidth)){el.src=nextSrc;if(typeof el.decode==='function')el.decode().catch(()=>{});}return true;}"
+          if old_draw in html:
+              html = html.replace(old_draw,new_draw,1)
+          elif new_draw not in html:
+              raise SystemExit("Could not locate selected-class portrait sprite loading code.")
+
+          # The roster is first constructed while its containing setup screen is hidden.
+          # Explicitly promote its sprites to eager loading when previews are refreshed.
+          old_preview = "function refreshClassPreviews(){\n   buildClassRoster();"
+          new_preview = """function refreshClassPreviews(){
+           buildClassRoster();
+           const roster=$('classRoster');
+           if(roster)for(const image of roster.querySelectorAll('.class-roster-art img')){
+            image.loading='eager';image.decoding='async';image.style.visibility='visible';
+            if(typeof image.decode==='function')image.decode().catch(()=>{});
+           }"""
+          if old_preview in html:
+              html = html.replace(old_preview,new_preview,1)
+          elif new_preview not in html:
+              raise SystemExit("Could not locate class preview refresh entry point.")
+
+          style = """<style id="class-picker-sprite-visibility-fix">
+          #classRoster .class-roster-art img,
+          .class-detail-portrait img{
+           display:block!important;visibility:visible!important;opacity:1!important;
+           image-rendering:pixelated!important;object-fit:contain!important;object-position:center bottom!important;
+          }
+          </style>
+          """
+          if 'id="class-picker-sprite-visibility-fix"' not in html:
+              html = html.replace("</head>",style+"</head>",1)
+
+          required = [
+           "function getLoadout(side,cls)",
+           "function applyLoadout(actor,side)",
+           "function makeChar(name,cls,side='player')",
+           "img.loading='eager'",
+           "function refreshClassPreviews()"
+          ]
+          for item in required:
+              if item not in html:
+                  raise SystemExit("Required class/dice repair missing: "+item)
+          if html.count("function getLoadout(side,cls)") != 1:
+              raise SystemExit("Unexpected duplicate getLoadout definition.")
+          if html.count("function makeChar(name,cls,side='player')") != 1:
+              raise SystemExit("Unexpected duplicate makeChar definition.")
+
+          path.write_text(html,encoding="utf-8")
+          print("Restored getLoadout/applyLoadout/makeChar and eager class sprite loading.")
+          PY
+
+      - name: Validate JavaScript and exercise character creation
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          html=Path("index.html").read_text(encoding="utf-8")
+          blocks=re.findall(r'<script(?![^>]*\\bsrc=)[^>]*>(.*?)</script>',html,re.S|re.I)
+          if len(blocks)<8:
+              raise SystemExit(f"Unexpected inline script count: {len(blocks)}")
+          for i,block in enumerate(blocks):
+              Path(f"/tmp/dice-inline-{i}.js").write_text(block,encoding="utf-8")
+          Path("/tmp/dice-main-script.js").write_text(blocks[2],encoding="utf-8")
+          print(f"Extracted {len(blocks)} inline scripts.")
+          PY
+          for file in /tmp/dice-inline-*.js; do node --check "$file"; done
+
+          node <<'JS'
+          const fs=require('fs');
+          const vm=require('vm');
+          const source=fs.readFileSync('/tmp/dice-main-script.js','utf8');
+          function literalAfter(pattern,label){
+            const m=source.match(pattern);
+            if(!m)throw new Error('Missing '+label);
+            return vm.runInNewContext('('+m[1]+')');
+          }
+          const classes=literalAfter(/const classes=(\{[\s\S]*?\n\});/,'classes');
+          const loadoutItems=literalAfter(/const loadoutItems=(\{[\s\S]*?\n\});/,'loadout items');
+          const loadoutChoices={player:{},enemy:{}};
+          const rollStats=()=>({hp:210,hpRoll:210,str:31,int:42,def:17,sp:20});
+          const helperNames=['getLoadout','applyLoadout','makeChar'];
+          const helpers=[];
+          for(const name of helperNames){
+            const re=new RegExp('function '+name+'\\([^]*?^\\}', 'm');
+            const match=source.match(re);
+            if(!match)throw new Error('Missing function source: '+name);
+            helpers.push(match[0]);
+          }
+          const sandbox={classes,loadoutItems,loadoutChoices,rollStats,Math,Object,Error};
+          vm.createContext(sandbox);
+          vm.runInContext(helpers.join('\n')+';this.makeCharTest=makeChar;',sandbox);
+          const mage=sandbox.makeCharTest('Player','마법사','player');
+          if(mage.hp!==210||mage.maxHp!==210||mage.sp!==20||mage.defBonus!==20||mage.weapon!==10||mage.weaponName!=='신의 지팡이'||!mage.curse)throw new Error('Mage character creation test failed: '+JSON.stringify(mage));
+          loadoutChoices.player['격투가']='bigApple';
+          const fighter=sandbox.makeCharTest('Player','격투가','player');
+          if(fighter.item!=='bigApple'||fighter.weapon!==0||fighter.thorns!==3)throw new Error('Selected item loadout test failed.');
+          loadoutChoices.enemy['기술자']='smokeBomb';
+          const engineer=sandbox.makeCharTest('Rival','기술자','enemy');
+          if(engineer.item!=='smokeBomb'||engineer.weapon!==0||engineer.sp!==20)throw new Error('Enemy loadout test failed.');
+          console.log('PASS: mage defaults, weapon selection, armor/curse, all current item loadouts and 20 SP character creation.');
+          JS
+
+          node <<'JS'
+          const fs=require('fs');
+          const s=fs.readFileSync('index.html','utf8');
+          const start=s.indexOf('const spriteAssets=');
+          const end=s.indexOf('; const classSprite',start);
+          if(start<0||end<0)throw new Error('Embedded class sprite map not found');
+          const map=Function('return ('+s.slice(start+'const spriteAssets='.length,end)+')')();
+          for(const k of ['swordsman','mage','engineer','fighter','thief']){
+            const v=map[k];
+            if(!v||!v.startsWith('data:image/png;base64,'))throw new Error('Missing sprite '+k);
+            const b=Buffer.from(v.split(',')[1],'base64');
+            if(b.readUInt32BE(0)!==0x89504e47||b.readUInt32BE(16)===0||b.readUInt32BE(20)===0)throw new Error('Invalid PNG sprite '+k);
+          }
+          if(!s.includes("img.loading='eager'"))throw new Error('Class roster sprites are still lazy-loaded');
+          console.log('PASS: all five class sprite PNGs and eager-load setup.');
+          JS
+
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "Restore class sprites and dice character creation"
+          git push
