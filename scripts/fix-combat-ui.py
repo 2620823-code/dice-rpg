@@ -66,6 +66,15 @@ if "· 기술을 선택한 뒤 사용 버튼을 누르세요." in html:
     raise SystemExit("Obsolete active skill instruction remains in index.html.")
 if ":'전투가 시작되면 기술창을 열 수 있습니다.';" in html:
     raise SystemExit("Obsolete active skill hint remains in index.html.")
+old_frame = """const value=Math.max(0,Math.min(3,Number(frame)||0));
+ const f0=Math.floor(value),f1=Math.min(3,f0+1),blend=value-f0;"""
+new_frame = """const value=Math.max(0,Math.min(7,Number(frame)||0));
+ const f0=Math.floor(value),f1=Math.min(7,f0+1),blend=value-f0;"""
+if old_frame in html:
+    html = html.replace(old_frame, new_frame, 1)
+elif new_frame not in html:
+    raise SystemExit("Could not locate the expected eight-frame sprite renderer.")
+
 html_path.write_text(html, encoding="utf-8")
 
 config = config_path.read_text(encoding="utf-8")
