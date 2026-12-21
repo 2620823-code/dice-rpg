@@ -250,6 +250,7 @@ function loadSkillFactory() {
   const start = html.indexOf('function addSkillItem(');
   const end = html.indexOf('\n function renderSkills()', start);
   assert.ok(start >= 0 && end > start, 'addSkillItem source must exist');
+  const counters = { closed: 0, rerendered: 0 };
   const context = {
     document: { createElement: fakeElement },
     window: { __diceRpgLang: 'ko' },
@@ -257,8 +258,9 @@ function loadSkillFactory() {
     SKILL_KIND_LABEL: { ko: { normal: '일반' } },
     skillInfo: { fire: 'Fireball details' },
     selectedSkillKey: null,
-    renderSkills() { this.rerendered = (this.rerendered || 0) + 1; },
-    closeSkillDrawer() { this.closed = (this.closed || 0) + 1; }
+    counters,
+    renderSkills() { counters.rerendered++; },
+    closeSkillDrawer() { counters.closed++; }
   };
   vm.createContext(context);
   vm.runInContext(html.slice(start, end) + '\nthis.addSkillItem = addSkillItem;', context);
@@ -272,18 +274,19 @@ test('selecting an available skill invokes its combat handler exactly once', () 
   context.addSkillItem(wrap, '파이어볼', 3, 'fire', () => { executed++; }, false);
   wrap.children[0].children[0].click();
   assert.equal(executed, 1);
-  assert.equal(context.closed, 1);
-  assert.equal(context.rerendered || 0, 0);
+  assert.equal(context.counters.closed, 1);
+  assert.equal(context.counters.rerendered, 0);
 });
 
-test('explicit Use control remains functional as a fallback', () => {
+test('explicit Use control remains functional when the skill is selected', () => {
   const context = loadSkillFactory();
   let executed = 0;
+  context.selectedSkillKey = 'fire';
   const wrap = { children: [], append(item) { this.children.push(item); } };
   context.addSkillItem(wrap, '파이어볼', 3, 'fire', () => { executed++; }, false);
   wrap.children[0].children[2].click();
   assert.equal(executed, 1);
-  assert.equal(context.closed, 1);
+  assert.equal(context.counters.closed, 1);
 });
 
 test('unavailable skills show details but cannot execute', () => {
@@ -293,7 +296,8 @@ test('unavailable skills show details but cannot execute', () => {
   context.addSkillItem(wrap, '파이어볼', 3, 'fire', () => { executed++; }, true);
   wrap.children[0].children[0].click();
   assert.equal(executed, 0);
-  assert.equal(context.rerendered, 1);
+  assert.equal(context.counters.rerendered, 1);
+  assert.equal(wrap.children[0].children[2].disabled, true);
 });
 
 test('HUD reads the explicit in-game state bridge', () => {
@@ -302,9 +306,11 @@ test('HUD reads the explicit in-game state bridge', () => {
   assert.match(config, /format\(hp\)\s*\+\s*' \/ '\s*\+\s*format\(maxHp\)/);
 });
 
-test('obsolete skill prompts and detached-button patch are removed', () => {
-  assert.doesNotMatch(html, /기술을 선택한 뒤 사용 버튼을 누르세요/);
-  assert.doesNotMatch(html, /전투가 시작되면 기술창을 열 수 있습니다/);
+test('live skill hints and detached-button patch are removed', () => {
+  assert.doesNotMatch(html, /skillModalStatus.*기술을 선택한 뒤 사용 버튼을 누르세요/);
+  assert.doesNotMatch(html, /skillTurnHint.*전투가 시작되면 기술창을 열 수 있습니다/);
+  assert.doesNotMatch(html, /<span class="muted" id="skillTurnHint">전투가 시작되면 기술창을 열 수 있습니다/);
+  assert.doesNotMatch(html, /<div class="notice" style="margin-top:10px">기술을 선택하면 설명과 사용 조건을 확인할 수 있습니다/);
   assert.doesNotMatch(config, /battle-ui-fix\.js/);
 });
 
