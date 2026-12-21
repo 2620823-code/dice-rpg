@@ -146,7 +146,7 @@ jobs:
             return vm.runInNewContext('('+m[1]+')');
           }
           const classes=literalAfter(/const classes=(\{[\s\S]*?\n\});/,'classes');
-          const itemsMatch=source.match(/const loadoutItems=(\{[\s\S]*?\});function spendItem/);
+          const itemsMatch=source.match(/const loadoutItems=(\{[\s\S]*?\});\s*function spendItem/);
           if(!itemsMatch)throw new Error('Missing loadout items');
           const loadoutItems=vm.runInNewContext('('+itemsMatch[1]+')');
           const loadoutChoices={player:{},enemy:{}};
