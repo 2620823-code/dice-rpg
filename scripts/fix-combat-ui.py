@@ -53,14 +53,19 @@ if old_status in html:
 elif "기술을 선택한 뒤 사용 버튼을 누르세요." in html:
     raise SystemExit("Skill status instruction was found but its expected line changed.")
 html = html.replace(
-    'id="skillTurnHint">전투가 시작되면 기술창을 열 수 있습니다.</p>',
-    'id="skillTurnHint"></p>',
+    '<span class="muted" id="skillTurnHint">전투가 시작되면 기술창을 열 수 있습니다.</span>',
+    '<span class="muted" id="skillTurnHint"></span>',
     1
 )
-if "기술을 선택한 뒤 사용 버튼을 누르세요." in html:
-    raise SystemExit("Obsolete skill instruction remains in index.html.")
-if "전투가 시작되면 기술창을 열 수 있습니다." in html:
-    raise SystemExit("Obsolete skill hint remains in index.html.")
+html = html.replace(
+    '<div class="notice" style="margin-top:10px">기술을 선택하면 설명과 사용 조건을 확인할 수 있습니다. 사용 버튼을 눌러야 기술이 실행됩니다.</div>',
+    '',
+    1
+)
+if "· 기술을 선택한 뒤 사용 버튼을 누르세요." in html:
+    raise SystemExit("Obsolete active skill instruction remains in index.html.")
+if ":'전투가 시작되면 기술창을 열 수 있습니다.';" in html:
+    raise SystemExit("Obsolete active skill hint remains in index.html.")
 html_path.write_text(html, encoding="utf-8")
 
 config = config_path.read_text(encoding="utf-8")
