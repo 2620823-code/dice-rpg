@@ -43,7 +43,7 @@ export async function loadEffectLibrary(manifestUrl) {
         id: String(metadata.id ?? metadata.filename ?? metadata.file ?? index + 1),
         name: String(metadata.filename ?? metadata.fileName ?? metadata.name ?? path.split("/").pop()),
         path,
-        url: new URL(path.replace(/^\//, ""), baseUrl).href,
+      url: new URL(path.startsWith("/") ? path.slice(1) : path, baseUrl).href,
         width: Number(metadata.width) || null,
         height: Number(metadata.height) || null,
         sourceRow: metadata.sourceRow ?? metadata.row ?? null
