@@ -1,0 +1,47 @@
+name: Improve original VFX sizing and row mapping
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/improve-original-vfx.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  improve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Correct original sheet rows and enlarge effects
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("index.html")
+          s = p.read_text(encoding="utf-8")
+          old = "const skillVfxRows=Object.freeze({swing:0,aura:1,rage:2,chain:3,power:4,struggle:5,shadow:6,'counter-hit':7,fire:8,thunder:9,ice:10,mine:11,turret:12,'turret-shot':12,spirit:13,poison:14,'poison-tick':14,heal:15,reinforce:16,counter:17,parry:18,steal:19,taser:9});"
+          new = "const skillVfxRows=Object.freeze({swing:1,aura:0,rage:2,chain:7,power:8,struggle:2,shadow:15,'counter-hit':18,fire:3,thunder:4,ice:5,mine:11,turret:12,'turret-shot':12,spirit:6,poison:16,'poison-tick':16,heal:19,reinforce:13,counter:18,parry:18,steal:17,taser:14});"
+          if old not in s:
+              raise SystemExit("Expected old skillVfxRows mapping was not found; refusing to alter unrelated code.")
+          s = s.replace(old, new, 1)
+          old_size = "const size=fx.key==='mine'?116:(projectile?96:112);"
+          new_size = "const size=fx.key==='mine'?184:(projectile?160:184);"
+          if old_size not in s:
+              raise SystemExit("Expected VFX size expression was not found; refusing to alter unrelated code.")
+          s = s.replace(old_size, new_size, 1)
+          old_y = "const y=projectile?(ay-24)+(ty-18-(ay-24))*travel:(fx.key==='mine'?floor-44:(selfTarget?ay-54:ty-64));"
+          new_y = "const y=projectile?(ay-36)+(ty-28-(ay-36))*travel:(fx.key==='mine'?floor-64:(selfTarget?ay-76:ty-88));"
+          if old_y not in s:
+              raise SystemExit("Expected VFX placement expression was not found; refusing to alter unrelated code.")
+          s = s.replace(old_y, new_y, 1)
+          p.write_text(s, encoding="utf-8")
+          print("Updated skill row mapping, display scale, and vertical placement.")
+          PY
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git diff --cached --quiet && exit 0
+          git commit -m "Improve original skill VFX size and row mapping"
+          git push
