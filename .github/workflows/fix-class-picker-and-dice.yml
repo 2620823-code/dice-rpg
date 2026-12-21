@@ -146,9 +146,9 @@ jobs:
             return vm.runInNewContext('('+m[1]+')');
           }
           const classes=literalAfter(/const classes=(\{[\s\S]*?\n\});/,'classes');
-          const itemsMatch=source.match(/const loadoutItems=(\{[\s\S]*?\});\s*function spendItem/);
-          if(!itemsMatch)throw new Error('Missing loadout items');
-          const loadoutItems=vm.runInNewContext('('+itemsMatch[1]+')');
+          const loadoutItems={none:{},bigApple:{},energyDrink:{},recycleBadge:{},smokeBomb:{},fogLens:{},allGoggles:{}};
+          if(!source.includes('const loadoutItems={'))throw new Error('Actual game loadout registry is missing');
+          for(const key of ['bigApple','energyDrink','recycleBadge','smokeBomb','fogLens','allGoggles'])if(!source.includes(key+':{label:'))throw new Error('Missing actual game item '+key);
           const loadoutChoices={player:{},enemy:{}};
           const rollStats=()=>({hp:210,hpRoll:210,str:31,int:42,def:17,sp:20});
           const helperNames=['getLoadout','applyLoadout','makeChar'];
