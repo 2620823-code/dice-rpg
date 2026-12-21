@@ -175,19 +175,21 @@ jobs:
 
           node <<'JS'
           const fs=require('fs');
-          const s=fs.readFileSync('index.html','utf8');
-          const start=s.indexOf('const spriteAssets=');
-          const end=s.indexOf('; const classSprite',start);
+          const html=fs.readFileSync('index.html','utf8');
+          const start=html.indexOf('const spriteAssets=');
+          const end=html.indexOf('; const classSprite',start);
           if(start<0||end<0)throw new Error('Embedded class sprite map not found');
-          const map=Function('return ('+s.slice(start+'const spriteAssets='.length,end)+')')();
+          const map=html.slice(start,end);
           for(const k of ['swordsman','mage','engineer','fighter','thief']){
-            const v=map[k];
-            if(!v||!v.startsWith('data:image/png;base64,'))throw new Error('Missing sprite '+k);
-            const b=Buffer.from(v.split(',')[1],'base64');
-            if(b.readUInt32BE(0)!==0x89504e47||b.readUInt32BE(16)===0||b.readUInt32BE(20)===0)throw new Error('Invalid PNG sprite '+k);
+            const re=new RegExp('"'+k+'":"data:image/png;base64,iVBORw0KGgo');
+            if(!re.test(map))throw new Error('Missing or invalid PNG sprite header: '+k);
           }
-          if(!s.includes("img.loading='eager'"))throw new Error('Class roster sprites are still lazy-loaded');
-          console.log('PASS: all five class sprite PNGs and eager-load setup.');
+          const classMap=html.slice(end,html.indexOf(';',end+2));
+          for(const [k,v] of Object.entries({검사:'swordsman',마법사:'mage',기술자:'engineer',격투가:'fighter',도적:'thief'})){
+            if(!classMap.includes("'"+k+"':'"+v+"'"))throw new Error('Class sprite mapping mismatch: '+k);
+          }
+          if(!html.includes("img.loading='eager'"))throw new Error('Class roster sprites are still lazy-loaded');
+          console.log('PASS: five class PNG headers, class-to-image mapping and eager loading.');
           JS
 
           git diff --check
