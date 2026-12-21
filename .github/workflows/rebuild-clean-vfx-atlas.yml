@@ -32,21 +32,18 @@ jobs:
           if atlas.size != (1152, 1280):
               raise SystemExit(f"Unexpected atlas dimensions: {atlas.size}; expected 1152x1280")
 
-          # The current atlas still contains the tail of row labels in its first
-          # 64px column. Remove that contaminated column from every row.
+          # Remove the remaining label strip at the left of every animation row.
           clean = Image.new("RGBA", (1088, 1280), (0, 0, 0, 0))
           for row in range(20):
-              strip = atlas.crop((64, row * 64, 1152, (row + 1) * 64))
-              clean.paste(strip, (0, row * 64))
+              clean.paste(atlas.crop((64, row * 64, 1152, (row + 1) * 64)), (0, row * 64))
           clean.save(atlas_path, optimize=True)
 
           html_path = Path("index.html")
           html = html_path.read_text(encoding="utf-8")
-
           old_map = "const skillVfxRows=Object.freeze({swing:1,aura:0,rage:2,chain:7,power:8,struggle:2,shadow:15,'counter-hit':18,fire:3,thunder:4,ice:5,mine:11,turret:12,'turret-shot':12,spirit:6,poison:16,'poison-tick':16,heal:19,reinforce:13,counter:18,parry:18,steal:17,taser:14});"
           new_map = "const skillVfxRows=Object.freeze({swing:0,aura:1,rage:2,chain:7,power:8,struggle:9,shadow:15,'counter-hit':18,fire:3,thunder:4,ice:5,mine:10,turret:11,'turret-shot':11,spirit:6,poison:16,'poison-tick':16,heal:19,reinforce:13,counter:12,parry:18,steal:17,taser:14});"
           if html.count(old_map) != 1:
-              raise SystemExit("Current skill row map did not match exactly; refusing an unsafe edit.")
+              raise SystemExit("Current skill row map did not match exactly.")
           html = html.replace(old_map, new_map, 1)
 
           old_frame = "const frame=Math.max(0,Math.min(17,Math.floor(p*18)));"
@@ -55,31 +52,31 @@ jobs:
               raise SystemExit("Current frame calculation did not match exactly.")
           html = html.replace(old_frame, new_frame, 1)
 
-          old_bounds = """const canvas=ctx.canvas;
- const edgePad=8;
- const maxW=Math.max(48,(canvas?.width||baseSize)-edgePad*2);
- const maxH=Math.max(48,(canvas?.height||baseSize)-edgePad*2);
- const size=Math.min(baseSize,maxW,maxH);
- if(canvas?.width>size)x=Math.max(size/2+edgePad,Math.min(canvas.width-size/2-edgePad,x));
- if(canvas?.height>size)y=Math.max(size/2+edgePad,Math.min(canvas.height-size/2-edgePad,y));"""
-          new_bounds = """const edgePad=8;
- const viewW=Math.max(1,battleVfxWidth||ctx.canvas?.clientWidth||ctx.canvas?.width||baseSize);
- const viewH=Math.max(1,battleVfxHeight||ctx.canvas?.clientHeight||ctx.canvas?.height||baseSize);
- const size=Math.min(baseSize,Math.max(48,viewW-edgePad*2),Math.max(48,viewH-edgePad*2));
- if(viewW>size)x=Math.max(size/2+edgePad,Math.min(viewW-size/2-edgePad,x));
- if(viewH>size)y=Math.max(size/2+edgePad,Math.min(viewH-size/2-edgePad,y));"""
+          old_bounds = "\\n".join([
+              "const canvas=ctx.canvas;",
+              " const edgePad=8;",
+              " const maxW=Math.max(48,(canvas?.width||baseSize)-edgePad*2);",
+              " const maxH=Math.max(48,(canvas?.height||baseSize)-edgePad*2);",
+              " const size=Math.min(baseSize,maxW,maxH);",
+              " if(canvas?.width>size)x=Math.max(size/2+edgePad,Math.min(canvas.width-size/2-edgePad,x));",
+              " if(canvas?.height>size)y=Math.max(size/2+edgePad,Math.min(canvas.height-size/2-edgePad,y));"
+          ])
+          new_bounds = "\\n".join([
+              "const edgePad=8;",
+              " const viewW=Math.max(1,battleVfxWidth||ctx.canvas?.clientWidth||ctx.canvas?.width||baseSize);",
+              " const viewH=Math.max(1,battleVfxHeight||ctx.canvas?.clientHeight||ctx.canvas?.height||baseSize);",
+              " const size=Math.min(baseSize,Math.max(48,viewW-edgePad*2),Math.max(48,viewH-edgePad*2));",
+              " if(viewW>size)x=Math.max(size/2+edgePad,Math.min(viewW-size/2-edgePad,x));",
+              " if(viewH>size)y=Math.max(size/2+edgePad,Math.min(viewH-size/2-edgePad,y));"
+          ])
           if html.count(old_bounds) != 1:
               raise SystemExit("Current canvas bounds block did not match exactly.")
           html = html.replace(old_bounds, new_bounds, 1)
-
-          html = html.replace(
-              "// Sample every skill animation as 20 distinct frames (0–19).",
-              "// Keep 20 timeline samples while drawing the 17 clean source frames.",
-              1
-          )
+          html = html.replace("// Sample every skill animation as 20 distinct frames (0–19).",
+                              "// Keep 20 timeline samples while drawing the 17 clean source frames.", 1)
           html_path.write_text(html, encoding="utf-8")
           print("Clean atlas: 1088x1280, 17 frames x 20 rows.")
-          print("Updated per-skill row mapping and CSS-pixel canvas bounds.")
+          print("Updated per-skill mapping and canvas bounds.")
           PY
       - name: Validate atlas, renderer, and JavaScript
         run: |
@@ -96,6 +93,8 @@ jobs:
           assert "struggle:9" in html and "mine:10,turret:11" in html
           assert "viewW-size/2-edgePad" in html and "viewH-size/2-edgePad" in html
           blocks=re.findall(r"<script(?![^>]*\\bsrc=)[^>]*>(.*?)</script>",html,re.S|re.I)
+          if not blocks:
+              raise SystemExit("No inline JavaScript blocks found.")
           for i,block in enumerate(blocks):
               Path(f"/tmp/inline-{i}.js").write_text(block,encoding="utf-8")
           print(f"Atlas verified: {im.size}; checked {len(blocks)} inline scripts.")
