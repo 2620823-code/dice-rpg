@@ -79,6 +79,8 @@ html_path.write_text(html, encoding="utf-8")
 config = config_path.read_text(encoding="utf-8")
 start = config.find("function refresh() {")
 end = config.find("\n\n// Load the compatibility layer", start)
+if end < 0:
+    end = config.find("\n\n// Load multiplayer and friend controllers", start)
 if start < 0 or end < 0:
     raise SystemExit("Could not locate the HUD refresh function boundaries.")
 new_refresh = r"""function refresh() {
