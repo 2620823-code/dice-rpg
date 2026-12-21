@@ -1067,7 +1067,7 @@ function drawPixelSkillFrame(ctx,row,frame,x,y,size=104,alpha=1,flip=false){
 function drawPixelSkillFx(ctx,fx,p,ax,tx,ay,ty,floor,dir,color){
  if(!skillVfxAtlas.complete||!skillVfxAtlas.naturalWidth)return false;
  const row=skillVfxRows[fx.key];if(row===undefined)return false;
- const frame=Math.max(0,Math.min(16,Math.floor(p*17)));
+ const frame=Math.max(0,Math.min(15,Math.floor(p*16)));
  const projectile=['fire','thunder','ice','spirit','steal','turret-shot'].includes(fx.key);
  const selfTarget=battleVfxSelfTargetKeys.has(fx.key);
  const travel=projectile?vfxEase(Math.min(1,Math.max(0,(p-.12)/.72))):0;
@@ -1129,7 +1129,7 @@ function renderBattleVfx(now){
  for(let fxIndex=0;fxIndex<battleVfxActive.length;fxIndex++){
   const fx=battleVfxActive[fxIndex];
   const raw=Math.max(0,Math.min(1,(now-fx.start)/fx.duration));if(raw>=1)continue;battleVfxActive[activeCount++]=fx;
-  // Keep 20 timeline samples while drawing the 17 clean source frames.
+  // Keep 20 timeline samples while drawing the 16 clean source frames.
   const frameIndex=Math.min(19,Math.floor(raw*20));
   const p=frameIndex/19,ax=fx.attackerSide==='player'?layout.ax:layout.tx,tx=fx.defenderSide==='player'?layout.ax:layout.tx;
   const ay=fx.attackerSide==='player'?layout.ay:layout.ty,ty=fx.defenderSide==='player'?layout.ay:layout.ty;
