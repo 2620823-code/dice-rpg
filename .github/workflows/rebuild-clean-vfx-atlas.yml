@@ -53,7 +53,7 @@ jobs:
           html = html.replace(old_frame, new_frame, 1)
 
           old_bounds = "\\n".join([
-              "const canvas=ctx.canvas;",
+              " const canvas=ctx.canvas;",
               " const edgePad=8;",
               " const maxW=Math.max(48,(canvas?.width||baseSize)-edgePad*2);",
               " const maxH=Math.max(48,(canvas?.height||baseSize)-edgePad*2);",
@@ -92,7 +92,7 @@ jobs:
           assert "swing:0,aura:1,rage:2" in html
           assert "struggle:9" in html and "mine:10,turret:11" in html
           assert "viewW-size/2-edgePad" in html and "viewH-size/2-edgePad" in html
-          blocks=re.findall(r"<script(?![^>]*\\bsrc=)[^>]*>(.*?)</script>",html,re.S|re.I)
+          blocks=re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>",html,re.S|re.I)
           if not blocks:
               raise SystemExit("No inline JavaScript blocks found.")
           for i,block in enumerate(blocks):
