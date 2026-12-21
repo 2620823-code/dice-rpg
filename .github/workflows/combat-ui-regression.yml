@@ -1,0 +1,49 @@
+name: Combat UI regression checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Apply integrated combat fixes
+        run: python3 scripts/fix-combat-ui.py
+      - name: Check server and browser scripts
+        run: |
+          node --check server.js
+          node --check online-config.js
+          node --check online-fixes.js
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path('index.html').read_text(encoding='utf-8')
+          blocks = re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', html, re.S | re.I)
+          if not blocks:
+              raise SystemExit('No inline JavaScript blocks found.')
+          for i, block in enumerate(blocks):
+              Path(f'/tmp/dice-rpg-inline-{i}.js').write_text(block, encoding='utf-8')
+          print(f'Extracted {len(blocks)} inline JavaScript blocks.')
+          PY
+          for file in /tmp/dice-rpg-inline-*.js; do node --check "$file"; done
+      - name: Run combat UI regression tests
+        run: node --test tests/combat-ui-regression.test.cjs
+      - name: Commit integrated fixes
+        run: |
+          git diff --check
+          if git diff --quiet; then
+            echo "Combat fixes already applied."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html online-config.js server.js tests/combat-ui-regression.test.cjs
+          git commit -m "Integrate combat skill execution and HUD state fixes"
+          git push
