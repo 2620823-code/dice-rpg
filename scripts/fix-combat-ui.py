@@ -50,8 +50,7 @@ new_status = (
 )
 if old_status in html:
     html = html.replace(old_status, new_status, 1)
-elif "기술을 선택한 뒤 사용 버튼을 누르세요." in html:
-    raise SystemExit("Skill status instruction was found but its expected line changed.")
+# The same wording is retained in locale dictionaries; only the active status node above is rewritten.
 html = html.replace(
     '<span class="muted" id="skillTurnHint">전투가 시작되면 기술창을 열 수 있습니다.</span>',
     '<span class="muted" id="skillTurnHint"></span>',
