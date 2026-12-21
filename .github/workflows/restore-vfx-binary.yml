@@ -1,0 +1,47 @@
+name: Restore exact original padded VFX PNG
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.vfx-payload/**'
+      - '.github/workflows/restore-vfx-binary.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reassemble and verify exact PNG bytes
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import base64, hashlib, struct
+          import zlib
+          parts = [Path(f".vfx-payload/part-{i:02d}.b64").read_text(encoding="ascii").strip() for i in range(1,7)]
+          raw = base64.b64decode("".join(parts), validate=True)
+          expected_size = 875576
+          expected_sha = "480ad3ecd5c9e45e3edda165c12ab23c481dfed6fe80db6a11fe712af1d9c4f7"
+          if len(raw) != expected_size:
+              raise SystemExit(f"Wrong asset size: {len(raw)}")
+          if hashlib.sha256(raw).hexdigest() != expected_sha:
+              raise SystemExit("Original image SHA-256 mismatch")
+          if raw[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+              raise SystemExit("Not a PNG")
+          width, height = struct.unpack(">II", raw[16:24])
+          if (width, height) != (5120, 5120):
+              raise SystemExit(f"Wrong atlas dimensions: {width}x{height}")
+          out = Path("assets/vfx/skill-vfx-atlas.png")
+          out.write_bytes(raw)
+          print(f"Restored exact PNG: {width}x{height}, {len(raw)} bytes, SHA-256 verified.")
+          PY
+      - name: Remove temporary payload and commit binary
+        run: |
+          rm -rf .vfx-payload
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/vfx/skill-vfx-atlas.png
+          git add -A .vfx-payload
+          git commit -m "Restore exact original padded VFX atlas binary"
+          git push
