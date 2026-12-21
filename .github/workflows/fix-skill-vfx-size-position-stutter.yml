@@ -297,7 +297,7 @@ jobs:
            'steal':16,'parry':17,'struggle':18,'heal':19
           }
           for k, row in row_map.items():
-              if not re.search(r'\\b'+re.escape(k)+r':'+str(row)+r'\\b', s):
+              if not re.search(r'\b'+re.escape(k)+r':'+str(row)+r'\b', s):
                   raise SystemExit(f'Skill-to-row mismatch: {k} must use row {row}.')
           if "skillVfxAtlas.src='assets/vfx/skill-vfx-atlas.webp';" not in s:
               raise SystemExit('High-quality atlas is not connected.')
@@ -316,7 +316,7 @@ jobs:
           from pathlib import Path
           import re
           s=Path('index.html').read_text(encoding='utf-8')
-          blocks=re.findall(r'<script(?![^>]*\\bsrc=)[^>]*>(.*?)</script>',s,re.S|re.I)
+          blocks=re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>',s,re.S|re.I)
           for i,b in enumerate(blocks):
               Path(f'/tmp/vfx-check-{i}.js').write_text(b,encoding='utf-8')
           print(f'Extracted {len(blocks)} inline JavaScript blocks.')
