@@ -90,3 +90,12 @@ test('online server rejects characters without valid SP and defense values', () 
   assert.match(server, /Number\.isFinite\(sp\) && sp >= 0 && sp <= 20/);
   assert.match(server, /Number\.isFinite\(def\)/);
 });
+
+test('character sprite renderer accepts all eight authored frames', () => {
+  const start = html.indexOf('function drawBattleFrame(battler,frame){');
+  const end = html.indexOf('\nconst skillBodySequences=', start);
+  assert.ok(start >= 0 && end > start, 'drawBattleFrame source must exist');
+  const renderer = html.slice(start, end);
+  assert.match(renderer, /Math\.min\(7,Number\(frame\)\|\|0\)/);
+  assert.match(renderer, /f1=Math\.min\(7,f0\+1\)/);
+});
