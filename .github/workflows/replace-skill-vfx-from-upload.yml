@@ -1,0 +1,176 @@
+name: Replace skill VFX atlas from supplied transparent source
+
+on:
+  push:
+    branches: [replace-skill-vfx-dec22]
+    paths:
+      - '.github/workflows/replace-skill-vfx-from-upload.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: replace-skill-vfx-dec22
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download supplied transparent sprite sheet
+        env:
+          SOURCE_URL: https://v3b.fal.media/files/b/0ab76017/e3DzsdESCir_pBmRxgjRg_skill_effects_transparent.webp
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "$SOURCE_URL" -o /tmp/skill_effects_transparent.webp
+          python -m pip install --quiet pillow
+          python - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          import json, hashlib
+
+          src_path=Path('/tmp/skill_effects_transparent.webp')
+          src=Image.open(src_path).convert('RGBA')
+          if src.size != (1536,1024):
+              raise SystemExit(f'Unexpected source image dimensions: {src.size}')
+          if src.getchannel('A').getextrema()[0] != 0:
+              raise SystemExit('Source has no fully transparent pixels; refusing unexpected source.')
+          W,H=src.size
+          CELL=256
+          atlas=Image.new('RGBA',(20*CELL,20*CELL),(0,0,0,0))
+          frame_bounds=[]
+          row_max=[]
+          row_metadata=[]
+          for band in range(10):
+              y0=round(band*H/10)
+              y1=round((band+1)*H/10)
+              for side in range(2):
+                  row=band*2+side
+                  rowmax=0
+                  for frame in range(20):
+                      half=side*(W//2)
+                      x0=round(half+frame*(W/2)/20)
+                      x1=round(half+(frame+1)*(W/2)/20)
+                      cell=src.crop((x0,y0,x1,y1))
+                      bbox=cell.getchannel('A').getbbox()
+                      if bbox is None:
+                          raise SystemExit(f'Empty frame at skill row {row+1}, frame {frame+1}')
+                      sprite=cell.crop(bbox)
+                      sw,sh=sprite.size
+                      px=(CELL-sw)//2
+                      py=CELL-20-sh
+                      if px<0 or py<0:
+                          raise SystemExit(f'Frame overflow at row {row+1}, frame {frame+1}')
+                      atlas.alpha_composite(sprite,(frame*CELL+px,row*CELL+py))
+                      frame_bounds.append([px,py,sw,sh])
+                      rowmax=max(rowmax,sw,sh)
+                  row_max.append(rowmax)
+                  row_metadata.append({
+                      'skill_row':row+1,
+                      'source_band':band+1,
+                      'source_side':'left' if side==0 else 'right',
+                      'frame_count':20,
+                      'max_visible_dimension':rowmax
+                  })
+          if len(frame_bounds)!=400 or len(row_max)!=20 or any(not b for b in frame_bounds):
+              raise SystemExit('Frame-grid validation failed.')
+          out=Path('assets/vfx')
+          out.mkdir(parents=True,exist_ok=True)
+          atlas.save(out/'skill-vfx-atlas.webp','WEBP',lossless=True,method=6)
+          atlas.save(out/'skill-vfx-atlas.png',optimize=True)
+          skill_order=[
+              'Swing','Blade Slash','Rage Slash','Fireball','Thunder','Ice Age',
+              'Spirit','Combo Attack','Spirit Punch','Counter','Bomb Mine','Turret',
+              'Reinforced Armor','Taser','Shadow Clone','Poison Terror','Larceny',
+              'Parry','All or Nothing','Heal'
+          ]
+          bounds={
+              'schema':'dice-rpg-vfx-bounds-v1',
+              'atlas':'assets/vfx/skill-vfx-atlas.webp',
+              'width':5120,'height':5120,'columns':20,'rows':20,'cellSize':CELL,
+              'frameBounds':frame_bounds,'rowMaxDimension':row_max,
+              'frameCounts':[20]*20,'displayMaxDimension':320,
+              'anchor':'visible sprite alpha bounding-box bottom aligned to character foot baseline',
+              'skillOrder':skill_order
+          }
+          (out/'skill-vfx-atlas-bounds.json').write_text(
+              json.dumps(bounds,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
+          manifest={
+              'schema':'dice-rpg-vfx-atlas-v1',
+              'source':'user-supplied skill_effects_transparent.webp',
+              'sourceSize':[W,H],
+              'sourceLayout':'10 horizontal bands; each band contains 2 skill animations side-by-side; each animation has 20 ordered frames',
+              'atlas':'assets/vfx/skill-vfx-atlas.webp',
+              'width':5120,'height':5120,'columns':20,'rows':20,
+              'cellWidth':CELL,'cellHeight':CELL,'frameCounts':[20]*20,
+              'skillOrder':skill_order,'rowsMetadata':row_metadata,
+              'renderer':{'framesPerSkill':20,'sourceCell':CELL,'uniformScalePerSkillRow':False,'visibleBoundsBottomAligned':True},
+              'sourceSha256':hashlib.sha256(src_path.read_bytes()).hexdigest()
+          }
+          (out/'skill-vfx-atlas-manifest.json').write_text(
+              json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf-8')
+          print('Built 20 skills x 20 frames:',atlas.size)
+          print('Row visible dimensions:',row_max)
+          print('New lossless WebP bytes:',(out/'skill-vfx-atlas.webp').stat().st_size)
+          PY
+      - name: Refresh only the runtime VFX frame metadata
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import json, re
+          p=Path('index.html')
+          s=p.read_text(encoding='utf-8')
+          bounds=json.loads(Path('assets/vfx/skill-vfx-atlas-bounds.json').read_text(encoding='utf-8'))
+          replacements=[
+            (r'const skillVfxFrameBounds=Object\.freeze\(.*?\);',
+             'const skillVfxFrameBounds=Object.freeze('+json.dumps(bounds['frameBounds'],separators=(',',':'))+');'),
+            (r'const skillVfxRowMaxDimension=Object\.freeze\(.*?\);',
+             'const skillVfxRowMaxDimension=Object.freeze('+json.dumps(bounds['rowMaxDimension'],separators=(',',':'))+');')
+          ]
+          for pattern,new in replacements:
+              s2,n=re.subn(pattern,lambda _:new,s,count=1,flags=re.S)
+              if n!=1:
+                  raise SystemExit(f'Expected exactly one renderer metadata block for {pattern}; found {n}.')
+              s=s2
+          if "skillVfxAtlas.src='assets/vfx/skill-vfx-atlas.webp'" not in s:
+              raise SystemExit('Expected runtime WebP atlas URL was not found; refusing unsafe renderer edit.')
+          if 'const skillVfxRows=Object.freeze({' not in s:
+              raise SystemExit('Skill-to-row map not found; refusing unsafe renderer edit.')
+          p.write_text(s,encoding='utf-8')
+          print('Updated only skillVfxFrameBounds and skillVfxRowMaxDimension.')
+          PY
+      - name: Validate runtime scripts, atlas dimensions, and staged diff
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          import re
+          im=Image.open('assets/vfx/skill-vfx-atlas.webp')
+          assert im.size==(5120,5120), im.size
+          s=Path('index.html').read_text(encoding='utf-8')
+          assert "skillVfxAtlas.src='assets/vfx/skill-vfx-atlas.webp'" in s
+          assert s.count('const skillVfxFrameBounds=Object.freeze(')==1
+          assert s.count('const skillVfxRowMaxDimension=Object.freeze(')==1
+          blocks=re.findall(r'<script(?![^>]*\\bsrc=)[^>]*>(.*?)</script>',s,re.S|re.I)
+          if not blocks:
+              raise SystemExit('No inline scripts found for syntax validation.')
+          for i,b in enumerate(blocks):
+              Path(f'/tmp/vfx-inline-{i}.js').write_text(b,encoding='utf-8')
+          print(f'Atlas OK: {im.size}; JavaScript blocks: {len(blocks)}')
+          PY
+          for file in /tmp/vfx-inline-*.js; do node --check "$file"; done
+          git diff --check
+      - name: Commit updated VFX assets
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html assets/vfx/skill-vfx-atlas.webp assets/vfx/skill-vfx-atlas.png assets/vfx/skill-vfx-atlas-bounds.json assets/vfx/skill-vfx-atlas-manifest.json
+          git commit -m 'Replace combat skill effects with supplied 20x20 sprite atlas'
+          git push origin replace-skill-vfx-dec22
