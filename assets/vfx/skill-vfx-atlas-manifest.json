@@ -1,7 +1,12 @@
 {
   "schema": "dice-rpg-vfx-atlas-v1",
-  "source": "skill_effects_spaced.webp",
-  "atlas": "assets/vfx/skill-vfx-atlas.png",
+  "source": "user-supplied skill_effects_transparent.webp",
+  "sourceSize": [
+    1536,
+    1024
+  ],
+  "sourceLayout": "10 horizontal bands; each band contains 2 skill animations side-by-side; each animation has 20 ordered frames",
+  "atlas": "assets/vfx/skill-vfx-atlas.webp",
   "width": 5120,
   "height": 5120,
   "columns": 20,
@@ -9,50 +14,27 @@
   "cellWidth": 256,
   "cellHeight": 256,
   "frameCounts": [
-    13,
-    12,
-    14,
-    9,
-    12,
-    10,
-    11,
-    15,
-    13,
-    11,
-    9,
-    10,
-    9,
-    11,
-    11,
-    10,
-    11,
-    10,
-    10,
-    10
+    20,
+    20,
+    20,
+    20,
+    20,
+    20,
+    20,
+    20,
+    20,
+    20,
+    20,
+    20,
+    20,
+    20,
+    20,
+    20,
+    20,
+    20,
+    20,
+    20
   ],
-  "transparentPadding": [
-    7,
-    8,
-    6,
-    11,
-    8,
-    10,
-    9,
-    5,
-    7,
-    9,
-    11,
-    10,
-    11,
-    9,
-    9,
-    10,
-    9,
-    10,
-    10,
-    10
-  ],
-  "padding": "Missing frames are fully transparent; no frame duplication.",
   "skillOrder": [
     "Swing",
     "Blade Slash",
@@ -75,9 +57,153 @@
     "All or Nothing",
     "Heal"
   ],
+  "rowsMetadata": [
+    {
+      "skill_row": 1,
+      "source_band": 1,
+      "source_side": "left",
+      "frame_count": 20,
+      "max_visible_dimension": 94
+    },
+    {
+      "skill_row": 2,
+      "source_band": 1,
+      "source_side": "right",
+      "frame_count": 20,
+      "max_visible_dimension": 68
+    },
+    {
+      "skill_row": 3,
+      "source_band": 2,
+      "source_side": "left",
+      "frame_count": 20,
+      "max_visible_dimension": 103
+    },
+    {
+      "skill_row": 4,
+      "source_band": 2,
+      "source_side": "right",
+      "frame_count": 20,
+      "max_visible_dimension": 103
+    },
+    {
+      "skill_row": 5,
+      "source_band": 3,
+      "source_side": "left",
+      "frame_count": 20,
+      "max_visible_dimension": 102
+    },
+    {
+      "skill_row": 6,
+      "source_band": 3,
+      "source_side": "right",
+      "frame_count": 20,
+      "max_visible_dimension": 102
+    },
+    {
+      "skill_row": 7,
+      "source_band": 4,
+      "source_side": "left",
+      "frame_count": 20,
+      "max_visible_dimension": 103
+    },
+    {
+      "skill_row": 8,
+      "source_band": 4,
+      "source_side": "right",
+      "frame_count": 20,
+      "max_visible_dimension": 103
+    },
+    {
+      "skill_row": 9,
+      "source_band": 5,
+      "source_side": "left",
+      "frame_count": 20,
+      "max_visible_dimension": 102
+    },
+    {
+      "skill_row": 10,
+      "source_band": 5,
+      "source_side": "right",
+      "frame_count": 20,
+      "max_visible_dimension": 102
+    },
+    {
+      "skill_row": 11,
+      "source_band": 6,
+      "source_side": "left",
+      "frame_count": 20,
+      "max_visible_dimension": 102
+    },
+    {
+      "skill_row": 12,
+      "source_band": 6,
+      "source_side": "right",
+      "frame_count": 20,
+      "max_visible_dimension": 102
+    },
+    {
+      "skill_row": 13,
+      "source_band": 7,
+      "source_side": "left",
+      "frame_count": 20,
+      "max_visible_dimension": 103
+    },
+    {
+      "skill_row": 14,
+      "source_band": 7,
+      "source_side": "right",
+      "frame_count": 20,
+      "max_visible_dimension": 103
+    },
+    {
+      "skill_row": 15,
+      "source_band": 8,
+      "source_side": "left",
+      "frame_count": 20,
+      "max_visible_dimension": 102
+    },
+    {
+      "skill_row": 16,
+      "source_band": 8,
+      "source_side": "right",
+      "frame_count": 20,
+      "max_visible_dimension": 102
+    },
+    {
+      "skill_row": 17,
+      "source_band": 9,
+      "source_side": "left",
+      "frame_count": 20,
+      "max_visible_dimension": 98
+    },
+    {
+      "skill_row": 18,
+      "source_band": 9,
+      "source_side": "right",
+      "frame_count": 20,
+      "max_visible_dimension": 102
+    },
+    {
+      "skill_row": 19,
+      "source_band": 10,
+      "source_side": "left",
+      "frame_count": 20,
+      "max_visible_dimension": 90
+    },
+    {
+      "skill_row": 20,
+      "source_band": 10,
+      "source_side": "right",
+      "frame_count": 20,
+      "max_visible_dimension": 90
+    }
+  ],
   "renderer": {
     "framesPerSkill": 20,
     "sourceCell": 256,
-    "uniformScalePerSkillRow": true
-  }
+    "uniformScalePerSkillRow": false,
+    "visibleBoundsBottomAligned": true
+  },
+  "sourceSha256": "7b30fa87431d3410c706f50b5a8f61b17a7fcb5dfd3b36ff40f6ef00ed2a99bc"
 }
