@@ -1,10 +1,11 @@
 name: Install supplied 20-frame skill VFX atlas
 on:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/install-original-vfx.yml
   workflow_dispatch:
+    inputs:
+      source_url:
+        description: Public HTTPS URL for the transparent 1536x1024 skill sprite sheet
+        required: true
+        type: string
 permissions:
   contents: write
 jobs:
@@ -20,7 +21,7 @@ jobs:
           python-version: '3.12'
       - name: Download supplied transparent source sheet
         env:
-          SOURCE_URL: https://v3b.fal.media/files/b/0ab7f465/oq0gOEMxTFNdTVNSluA8s_skill_effects_transparent_2.webp
+          SOURCE_URL: ${{ inputs.source_url }}
         run: |
           set -euo pipefail
           curl --fail --location --retry 3 "$SOURCE_URL" -o /tmp/skill_effects_transparent.webp
