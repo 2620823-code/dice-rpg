@@ -1,0 +1,113 @@
+name: Stage new DICE RPG skill VFX atlas
+on:
+  push:
+    branches: [vfx-atlas-stage]
+    paths:
+      - '.github/workflows/install-vfx-atlas-temp.yml'
+permissions:
+  contents: write
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: vfx-atlas-stage
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch the supplied VFX source archive
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 'https://github.com/user-attachments/files/36618301/dice-rpg-vfx-source-pack.1.zip' -o /tmp/vfx-source.zip
+          unzip -t /tmp/vfx-source.zip >/dev/null
+      - name: Build transparent 20 by 20 atlas and update only VFX playback
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet pillow
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import io, zipfile, re
+
+          z=zipfile.ZipFile('/tmp/vfx-source.zip')
+          candidates=[n for n in z.namelist() if n.endswith('/original_source.png') or n=='original_source.png']
+          if len(candidates)!=1:
+              raise SystemExit(f'Expected one original_source.png in archive, found {candidates}')
+          src=Image.open(io.BytesIO(z.read(candidates[0]))).convert('RGBA')
+          if src.size!=(1536,1024):
+              raise SystemExit(f'Unexpected source size: {src.size}')
+          if src.getchannel('A').getextrema()[0] != 0:
+              raise SystemExit('Source image is not transparent; refusing to generate atlas.')
+
+          W,H=src.size
+          CELL=64
+          INNER=56
+          atlas=Image.new('RGBA',(CELL*20,CELL*20),(0,0,0,0))
+          for band in range(10):
+              y0=round(band*H/10)
+              y1=round((band+1)*H/10)
+              for side in range(2):
+                  row=band*2+side
+                  half=side*(W//2)
+                  for frame in range(20):
+                      x0=round(half+frame*(W/2)/20)
+                      x1=round(half+(frame+1)*(W/2)/20)
+                      cell=src.crop((x0,y0,x1,y1))
+                      bbox=cell.getchannel('A').getbbox()
+                      if bbox is None:
+                          raise SystemExit(f'Empty frame at row {row+1}, frame {frame+1}')
+                      sprite=cell.crop(bbox)
+                      sw,sh=sprite.size
+                      scale=min(INNER/sw,INNER/sh,1.0)
+                      nw=max(1,round(sw*scale))
+                      nh=max(1,round(sh*scale))
+                      if (nw,nh)!=(sw,sh):
+                          sprite=sprite.resize((nw,nh),Image.Resampling.LANCZOS)
+                      px=frame*CELL+(CELL-nw)//2
+                      py=row*CELL+CELL-4-nh
+                      atlas.alpha_composite(sprite,(px,py))
+
+          out=Path('assets/vfx/skill-vfx-atlas.png')
+          out.parent.mkdir(parents=True,exist_ok=True)
+          atlas.save(out,optimize=True)
+          check=Image.open(out)
+          if check.size!=(1280,1280) or check.mode!='RGBA':
+              raise SystemExit(f'Atlas verification failed: {check.size}, {check.mode}')
+
+          p=Path('index.html')
+          html=p.read_text(encoding='utf-8')
+          old='Math.min(17,Math.floor(p*18))'
+          new='Math.min(19,Math.floor(p*20))'
+          if html.count(old)!=1:
+              raise SystemExit(f'Expected exactly one 18-frame VFX expression; found {html.count(old)}')
+          html=html.replace(old,new,1)
+          if "skillVfxAtlas.src='assets/vfx/skill-vfx-atlas.png'" not in html:
+              raise SystemExit('Expected existing PNG atlas reference was not found.')
+          p.write_text(html,encoding='utf-8')
+          print('Built 20 rows x 20 frames, 64px cells; only VFX frame count updated.')
+          PY
+      - name: Validate JavaScript and clean temporary staging files
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          s=Path('index.html').read_text(encoding='utf-8')
+          blocks=re.findall(r'<script(?![^>]*\\bsrc=)[^>]*>(.*?)</script>',s,re.S|re.I)
+          if not blocks:
+              raise SystemExit('No inline scripts found.')
+          for i,b in enumerate(blocks):
+              Path(f'/tmp/vfx-inline-{i}.js').write_text(b,encoding='utf-8')
+          print(f'Extracted {len(blocks)} inline scripts.')
+          PY
+          for f in /tmp/vfx-inline-*.js; do node --check "$f"; done
+          git diff --check
+          rm -f .github/workflows/install-vfx-atlas-temp.yml
+          rm -f assets/vfx/skill-vfx-atlas.part00.txt
+          git add -A
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Replace combat skill effects with supplied transparent atlas'
+          git push origin vfx-atlas-stage
