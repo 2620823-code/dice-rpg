@@ -20,7 +20,7 @@ jobs:
           python-version: '3.12'
       - name: Download supplied transparent source sheet
         env:
-          SOURCE_URL: https://v3b.fal.media/files/b/0ab76017/e3DzsdESCir_pBmRxgjRg_skill_effects_transparent.webp
+          SOURCE_URL: https://v3b.fal.media/files/b/0ab7f465/oq0gOEMxTFNdTVNSluA8s_skill_effects_transparent_2.webp
         run: |
           set -euo pipefail
           curl --fail --location --retry 3 "$SOURCE_URL" -o /tmp/skill_effects_transparent.webp
