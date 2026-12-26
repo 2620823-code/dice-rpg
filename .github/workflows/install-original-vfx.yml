@@ -1,6 +1,7 @@
-name: Install original VFX atlas
+name: Install supplied 20-frame skill VFX atlas
 on:
   push:
+    branches: [main]
     paths:
       - .github/workflows/install-original-vfx.yml
   workflow_dispatch:
@@ -11,49 +12,111 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Download and install original sprite sheet
+      - name: Download supplied source archive
         run: |
           set -euo pipefail
-          curl -fL 'https://github.com/user-attachments/files/36618301/dice-rpg-source-pack.zip' -o /tmp/vfx.zip || curl -fL 'https://github.com/user-attachments/files/36618301/dice-rpg-vfx-source-pack.1.zip' -o /tmp/vfx.zip
+          curl -fL --retry 3 'https://github.com/user-attachments/files/36618301/dice-rpg-vfx-source-pack.1.zip' -o /tmp/vfx-source.zip
+          unzip -t /tmp/vfx-source.zip >/dev/null
+      - name: Build 20 skill rows and connect the matching 20-frame animation map
+        run: |
+          set -euo pipefail
           python -m pip install --quiet pillow
           python - <<'PY'
-          import zipfile
           from pathlib import Path
           from PIL import Image
-          z=zipfile.ZipFile('/tmp/vfx.zip')
-          names=z.namelist()
-          src=next((n for n in names if n.endswith('original-vfx-sheet.webp')),None)
-          if not src: raise SystemExit('Original WEBP sheet missing from source ZIP')
-          import io
-          im=Image.open(io.BytesIO(z.read(src))).convert('RGBA')
-          if im.size != (1280,1280): raise SystemExit(f'Unexpected source dimensions: {im.size}')
-          im=im.crop((128,0,1280,1280))
-          if im.size != (1152,1280): raise SystemExit('Unexpected cropped atlas dimensions')
+          import io, zipfile, re
+
+          archive=zipfile.ZipFile('/tmp/vfx-source.zip')
+          matches=[n for n in archive.namelist() if n.endswith('original_source.png')]
+          if len(matches)!=1:
+              raise SystemExit(f'Expected exactly one original_source.png, found {matches}')
+          source=Image.open(io.BytesIO(archive.read(matches[0]))).convert('RGBA')
+          if source.size!=(1536,1024):
+              raise SystemExit(f'Unexpected source dimensions: {source.size}')
+          if source.getchannel('A').getextrema()[0] != 0:
+              raise SystemExit('Source alpha channel check failed.')
+
+          W,H=source.size
+          CELL=64
+          SAFE=56
+          atlas=Image.new('RGBA',(20*CELL,20*CELL),(0,0,0,0))
+          # Source layout: ten horizontal bands, two skills per band,
+          # twenty ordered frames per skill (left skill, then right skill).
+          for band in range(10):
+              y0=round(band*H/10)
+              y1=round((band+1)*H/10)
+              for side in range(2):
+                  row=band*2+side
+                  half=side*(W//2)
+                  for frame in range(20):
+                      x0=round(half+frame*(W/2)/20)
+                      x1=round(half+(frame+1)*(W/2)/20)
+                      cell=source.crop((x0,y0,x1,y1))
+                      bbox=cell.getchannel('A').getbbox()
+                      if bbox is None:
+                          continue
+                      sprite=cell.crop(bbox)
+                      sw,sh=sprite.size
+                      scale=min(SAFE/max(sw,sh),1.5)
+                      nw=max(1,round(sw*scale))
+                      nh=max(1,round(sh*scale))
+                      if (nw,nh)!=(sw,sh):
+                          sprite=sprite.resize((nw,nh),Image.Resampling.NEAREST)
+                      px=frame*CELL+(CELL-nw)//2
+                      py=row*CELL+CELL-4-nh
+                      atlas.alpha_composite(sprite,(px,py))
+
           out=Path('assets/vfx/skill-vfx-atlas.png')
           out.parent.mkdir(parents=True,exist_ok=True)
-          im.save(out,optimize=True)
+          atlas.save(out,optimize=True)
+          check=Image.open(out)
+          if check.size!=(1280,1280) or check.mode!='RGBA':
+              raise SystemExit(f'Generated atlas validation failed: {check.size} {check.mode}')
+
           p=Path('index.html')
-          s=p.read_text(encoding='utf-8')
-          old="skillVfxAtlas.src='assets/vfx/skill-vfx-atlas.svg'"
-          new="skillVfxAtlas.src='assets/vfx/skill-vfx-atlas.png'"
-          if old not in s: raise SystemExit('Expected SVG atlas source reference not found; refusing unsafe edit')
-          s=s.replace(old,new,1)
-          s=s.replace('Math.min(19,Math.floor(p*20))','Math.min(17,Math.floor(p*18))',1)
-          s=s.replace('frame*128,row*128,128,128','frame*64,row*64,64,64',1)
-          p.write_text(s,encoding='utf-8')
-          svg=Path('assets/vfx/skill-vfx-atlas.svg')
-          if svg.exists(): svg.unlink()
-          print('Installed 18x20 atlas, updated renderer, removed old SVG.')
+          html=p.read_text(encoding='utf-8')
+          old_map='const skillVfxRows=Object.freeze({swing:0,aura:1,rage:2,chain:3,power:4,struggle:5,shadow:6,\'counter-hit\':7,fire:8,thunder:9,ice:10,mine:11,turret:12,\'turret-shot\':12,spirit:13,poison:14,\'poison-tick\':14,heal:15,reinforce:16,counter:17,parry:18,steal:19,taser:9});'
+          new_map='const skillVfxRows=Object.freeze({swing:0,aura:1,rage:2,fire:3,thunder:4,ice:5,spirit:6,chain:7,power:8,counter:9,\'counter-hit\':9,mine:10,turret:11,\'turret-shot\':11,reinforce:12,taser:13,shadow:14,poison:15,\'poison-tick\':15,steal:16,parry:17,struggle:18,heal:19});'
+          if html.count(old_map)!=1:
+              raise SystemExit(f'Expected one original skill row map; found {html.count(old_map)}')
+          html=html.replace(old_map,new_map,1)
+
+          old_frame='const frame=Math.max(0,Math.min(17,Math.floor(p*18)));'
+          new_frame='const frame=Math.max(0,Math.min(19,Math.floor(p*20)));'
+          if html.count(old_frame)!=1:
+              raise SystemExit(f'Expected one 18-frame selector; found {html.count(old_frame)}')
+          html=html.replace(old_frame,new_frame,1)
+          if "skillVfxAtlas.src='assets/vfx/skill-vfx-atlas.png'" not in html:
+              raise SystemExit('Existing PNG atlas URL was not found; refusing unrelated renderer edits.')
+          p.write_text(html,encoding='utf-8')
+          print('Built 20x20 transparent 64px atlas; updated only VFX row map and frame selector.')
           PY
-      - name: Commit generated atlas and renderer
+      - name: Validate scripts and commit only VFX changes
         run: |
           set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          html=Path('index.html').read_text(encoding='utf-8')
+          blocks=re.findall(r'<script(?![^>]*\\bsrc=)[^>]*>(.*?)</script>',html,re.S|re.I)
+          if not blocks:
+              raise SystemExit('No inline JavaScript blocks found.')
+          for i,block in enumerate(blocks):
+              Path(f'/tmp/vfx-inline-{i}.js').write_text(block,encoding='utf-8')
+          print(f'Extracted {len(blocks)} inline scripts for syntax checks.')
+          PY
+          for f in /tmp/vfx-inline-*.js; do node --check "$f"; done
+          git diff --check
+          git diff --name-only
+          test "$(git diff --name-only | sort | tr '\n' ' ')" = "assets/vfx/skill-vfx-atlas.png index.html "
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add index.html assets/vfx/skill-vfx-atlas.png assets/vfx/skill-vfx-atlas.svg
-          git diff --cached --quiet && exit 0
-          git commit -m 'Replace SVG skill VFX atlas with original sprite sheet'
-          git push
+          git add index.html assets/vfx/skill-vfx-atlas.png
+          git commit -m 'Replace skill VFX with supplied 20-frame sprite atlas'
+          git push origin main
